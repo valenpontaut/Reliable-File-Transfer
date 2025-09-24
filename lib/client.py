@@ -27,12 +27,15 @@ class FileTransferClient:
             
         except socket.timeout:
             self.logger.error("Connection timeout (server might be down)")
+            self._close_socket()
             return False
         except socket.error as e:
             self.logger.error(f"Connection failed: {e}")
+            self._close_socket()
             return False
         except Exception as e:
             self.logger.error(f"Unexpected error during connection: {e}")
+            self._close_socket()
             return False
     
     def upload_file(self, src_path, filename=None):
@@ -99,3 +102,9 @@ class FileTransferClient:
                 self.logger.info("Disconnected from server")
             except Exception as e:
                 self.logger.error(f"Error during disconnect: {e}")
+
+    def _close_socket(self):
+        if self.socket:
+            self.socket.close()
+            self.socket = None
+            self.logger.info("Socket closed")
