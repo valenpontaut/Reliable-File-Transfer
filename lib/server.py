@@ -2,6 +2,8 @@ import socket
 import logging
 import os
 import threading
+from . import clientThread
+import queue
 
 class FileTransferServer:
     def __init__(self, host='localhost', port=8080, storage_dir='./storage'):
@@ -29,17 +31,29 @@ class FileTransferServer:
       
             input_thread = threading.Thread(target=self._handle_user_input, daemon=True)
             input_thread.start()
+            self.clients = {}    # key: client_address, value: clientThread, queue
 
             while self.running:
                 try:
                     data, client_address = self.socket.recvfrom(2048)
                     self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
+                    
+                    if client_address not in self.clients:
+                        q = queue.Queue()
+                        client = clientThread.ClientThread(client_address, q, self.socket)
+                        client.start()
+                        self.clients[client_address] = (client, q)
+                        q.put(data) # Tengo mis dudas sobre este, depende del handshake
+                    else:
+                        _, q = self.clients[client_address]
+                        q.put(data)
 
-                    # TODO: Implement actual file transfer logic here
-
+                    self.reap_dead_clients()
+                    """ 
                     response = "ACK: message received"
                     self.socket.sendto(response.encode('utf-8'), client_address)
-                    self.logger.debug(f"Response '{response}' sent to {client_address}")
+                    self.logger.debug(f"Response '{response}' sent to {client_address}") 
+                    """
                 except socket.timeout:
                     continue
                 except socket.error as e:
@@ -62,6 +76,9 @@ class FileTransferServer:
             self.logger.info("Shutting down server...")
             self.running = False
         
+        for client, q in self.clients.values():
+            client.stop()
+            client.join()
         if self.socket:
             try:
                 self.socket.close()
@@ -81,6 +98,14 @@ class FileTransferServer:
                     break
         except (EOFError, KeyboardInterrupt, OSError):
             pass
+
+    
+    def reap_dead_clients(self):
+        for client_addr, (client, q) in list(self.clients.items()):
+            if not client.is_alive():
+                self.logger.info(f"Cleaning up dead client thread for {client_addr}")
+                client.join()
+                del self.clients[client_addr]
 
 def create_server(host, port, storage_dir):
     return FileTransferServer(host=host, port=port, storage_dir=storage_dir)
