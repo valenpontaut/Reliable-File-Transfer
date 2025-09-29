@@ -4,6 +4,7 @@ import sys
 import logging
 from lib.parsing import create_client_parser
 from lib.logging import setup_logging
+from lib.client_download import create_download_client
 
 def download_file(host, port, dst_path, filename, protocol):
     logger = logging.getLogger(__name__)
@@ -13,10 +14,12 @@ def download_file(host, port, dst_path, filename, protocol):
         logger.info(f"Destination path: {dst_path}")
         logger.info(f"Using protocol: {protocol}")
         
-        # TODO: Implement actual file download logic here
-        
-        logger.info("Download completed successfully")
-        return True
+        success = create_download_client(host, port, dst_path, filename, protocol)
+        if success:
+            logger.info("")
+        else:
+            logger.error("Download failed")
+            sys.exit(1)
         
     except Exception as e:
         logger.error(f"Download failed: {e}")
