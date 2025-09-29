@@ -1,6 +1,7 @@
 import socket
 import logging
 import os
+from protocol import Operation, create_start_packet
 
 class FileTransferClient:
     def __init__(self, serverHost='localhost', serverPort=8000, protocol='stop-and-wait'):
@@ -59,7 +60,16 @@ class FileTransferClient:
             upload_message = f"UPLOAD:{filename}:{file_size}"
             
             self.logger.debug(f"Sending upload request: {upload_message}")
-            self.socket.sendto(upload_message.encode('utf-8'), (self.serverHost, self.serverPort))
+            packet = create_start_packet(
+                protocol=self.protocol,
+                filename=filename,
+                file_size=file_size,
+                chunk_size=1024,
+                wnd_size=5,
+                operation=Operation.DOWNLOAD
+            )
+
+            self.socket.sendto(packet, (self.serverHost, self.serverPort))
             
             response, _ = self.socket.recvfrom(1024)
             self.logger.info(f"Server response: {response.decode('utf-8', errors='ignore')}")
@@ -77,17 +87,17 @@ class FileTransferClient:
         self.logger.info(f"Starting download: {filename} -> {dst_path}")
         
         try:
-            download_message = f"DOWNLOAD:{filename}"
-            
-            self.logger.debug(f"Sending download request: {download_message}")
-            self.socket.sendto(download_message.encode('utf-8'), (self.host, self.port))
-            
-            response, _ = self.socket.recvfrom(2048)
-            self.logger.info(f"Server response: {response.decode('utf-8', errors='ignore')}")
-            
-            # TODO: Implementar recepción real de datos con protocolo
+            packet = create_start_packet(
+                protocol=self.protocol,
+                filename=filename,
+                file_size=0,
+                chunk_size=1024,
+                wnd_size=5,
+                operation=Operation.DOWNLOAD
+            )
 
-            self.logger.info("Download completed (basic version)")
+            self.socket.sendto(packet, (self.serverHost, self.serverPort))
+
             return True
             
         except Exception as e:

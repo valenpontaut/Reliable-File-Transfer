@@ -40,13 +40,11 @@ class FileTransferServer:
                     
                     if client_address not in self.clients:
                         q = queue.Queue()
-                        client = clientThread.ClientThread(client_address, q, self.socket)
+                        client = clientThread.ClientThread(client_address, self.socket, self.storage_dir, q)
                         client.start()
                         self.clients[client_address] = (client, q)
-                        q.put(data) # Tengo mis dudas sobre este, depende del handshake
-                    else:
-                        _, q = self.clients[client_address]
-                        q.put(data)
+                    _, q = self.clients[client_address]
+                    q.put(data)
 
                     self.reap_dead_clients()
                     """ 
