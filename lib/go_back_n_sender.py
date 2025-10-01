@@ -89,8 +89,11 @@ class GoBackNSender:
                     break
                 
                 if self.state.timeout_event.is_set():
-                    self.state.timeout_event.clear()
-                    self._handle_timeout()
+                    self.logger.warning(f"Timeout detected, retransmitting from base {self.state.base}")
+                    self.state.reset_to_base()
+                elif self.state.should_fast_retransmit():
+                    self.logger.warning(f"Fast retransmit triggered (3 duplicate ACKs), retransmitting from base {self.state.base}")
+                    self.state.reset_to_base()
                 
                 self._send_available_packets()
                 
@@ -129,13 +132,16 @@ class GoBackNSender:
         self._fill_buffer_if_needed()
         
         while self.state.can_send():
+            if self.state.should_fast_retransmit():
+                break
+                
             seq_num = self.state.next_seq_num
             buffer_index = seq_num - self.state.base
             
             if buffer_index < len(self.packet_buffer):
                 self._send_buffered_packet(seq_num, buffer_index)
             else:
-                break  # No more packets available
+                break
                 
     def _fill_buffer_if_needed(self):
         """Fill buffer with new chunks using sliding window approach"""
@@ -168,24 +174,3 @@ class GoBackNSender:
         
         self.logger.debug(f"Sent buffered packet seq={seq_num}, bytes={len(data)}")
         return True
-    
-    def _handle_timeout(self):
-        """Handle timeout - retransmit all packets from base"""
-        if not self.state:
-            return
-            
-        self.logger.warning(f"Timeout detected, retransmitting from base {self.state.base}")
-        self._retransmit_from_base()
-
-    def _retransmit_from_base(self):
-        """Retransmits all packets from base to next_seq_num-1 (Go-Back-N)"""
-        if not self.state:
-            return
-            
-        packets_to_retransmit = self.state.next_seq_num - self.state.base
-            
-        self.logger.warning(f"Retransmitting {packets_to_retransmit} packets from base {self.state.base}")
-        
-        for i in range(packets_to_retransmit):
-            seq_num = self.state.base + i
-            self._send_buffered_packet(seq_num, i)

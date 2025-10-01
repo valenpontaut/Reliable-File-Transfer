@@ -17,6 +17,7 @@ class GoBackNState:
         self.timer_thread = None
         self.timeout_event = threading.Event()
         self.cancelled = False  # Flag for manual cancellation
+        self.duplicate_ack_count = 0 
         
     def can_send(self):
         """Checks if more packets can be sent"""
@@ -64,6 +65,7 @@ class GoBackNState:
                 packets_acked = ack_num - self.base
                 self.sent_packets = self.sent_packets[packets_acked:]
                 self.base = ack_num + 1
+                self.duplicate_ack_count = 0
 
                 self.stop_timer()
                 if self.sent_packets:
@@ -71,7 +73,24 @@ class GoBackNState:
                 
                 self.work_available.set()
                 return True
+            elif ack_num == self.base:
+                self.duplicate_ack_count += 1
+                if self.duplicate_ack_count >= 3:
+                    self.work_available.set()
         return False
+    
+    def should_fast_retransmit(self):
+        """Check if fast retransmit should be triggered"""
+        with self.lock:
+            return self.duplicate_ack_count >= 3
+    
+    def reset_to_base(self):
+        """Reset state for retransmission - clear timestamps and reset next_seq_num to base"""
+        with self.lock:
+            self.sent_packets.clear()
+            self.next_seq_num = self.base
+            self.duplicate_ack_count = 0
+            self.stop_timer()
     
     def _start_timer(self):
         """Starts the timeout timer thread"""
