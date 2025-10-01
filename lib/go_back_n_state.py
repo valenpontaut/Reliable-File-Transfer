@@ -45,11 +45,14 @@ class GoBackNState:
         with self.lock:
             index = seq_num - self.base
             
-            while len(self.sent_packets) <= index:
-                self.sent_packets.append(None)
-            
-            self.sent_packets[index] = time.time()
-            self.next_seq_num = max(self.next_seq_num, seq_num + 1) # Si es una retransmisión, no retrocede el next_seq_num
+            if index == len(self.sent_packets):
+                self.sent_packets.append(time.time())
+            elif index < len(self.sent_packets):
+                self.sent_packets[index] = time.time()
+            else:
+                raise ValueError(f"Invalid seq_num {seq_num}, expected <= {self.base + len(self.sent_packets)}")
+
+            self.next_seq_num = max(self.next_seq_num, seq_num + 1) # If it's a retransmission, don't move back the next_seq_num
 
             if len(self.sent_packets) == 1 and not self.timer_thread:
                 self._start_timer()
