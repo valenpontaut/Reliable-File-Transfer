@@ -29,15 +29,14 @@ class ErrorCode(IntEnum):
     FILE_NOT_FOUND = 2
     UNSUPPORTED_PROT = 3
 
-# Header format: type(1B) | proto(1B) | session_id(2B) | seq(4B) | ack(4B) | length(2B)
-HEADER_FORMAT = '!BBHIIH'
+# Header format: type(1B) | proto(1B) | seq(4B) | ack(4B) | length(2B)
+HEADER_FORMAT = '!BBIIH'
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 
 class Header:
-    def __init__(self, msg_type, protocol, session_id, seq, ack, length):
+    def __init__(self, msg_type, protocol, seq, ack, length):
         self.type = msg_type
-        self.protocol = protocol
-        self.session_id = session_id
+        self.protocol = Protocol.STOP_AND_WAIT if protocol == "stop-and-wait" else Protocol.GO_BACK_N
         self.seq = seq
         self.ack = ack
         self.length = length
@@ -45,7 +44,7 @@ class Header:
     def pack(self):
         """Pack header into bytes using big-endian format"""
         return struct.pack(HEADER_FORMAT, 
-                          self.type, self.protocol, self.session_id, 
+                          self.type, self.protocol, 
                           self.seq, self.ack, self.length)
     
     @staticmethod
@@ -149,7 +148,6 @@ def create_start_packet(protocol, filename, file_size, chunk_size, wnd_size, ope
     header = Header(
         msg_type=MessageType.START,
         protocol=protocol,
-        session_id=0,
         seq=0,
         ack=0,
         length=len(payload)
@@ -157,7 +155,7 @@ def create_start_packet(protocol, filename, file_size, chunk_size, wnd_size, ope
     
     return header.pack() + payload
 
-def create_ready_packet(protocol, session_id, accepted_chunk, accepted_wnd, file_size):
+def create_ready_packet(protocol, accepted_chunk, accepted_wnd, file_size):
     """Create a complete READY packet (header + payload)"""
     ready_msg = ReadyMessage(accepted_chunk, accepted_wnd, file_size)
     payload = ready_msg.pack()
@@ -165,7 +163,6 @@ def create_ready_packet(protocol, session_id, accepted_chunk, accepted_wnd, file
     header = Header(
         msg_type=MessageType.READY,
         protocol=protocol,
-        session_id=session_id,
         seq=0,
         ack=0,
         length=len(payload)
@@ -173,7 +170,7 @@ def create_ready_packet(protocol, session_id, accepted_chunk, accepted_wnd, file
     
     return header.pack() + payload
 
-def create_error_packet(protocol, session_id, error_code, message):
+def create_error_packet(protocol, error_code, message):
     """Create a complete ERROR packet (header + payload)"""
     error_msg = ErrorMessage(error_code, message)
     payload = error_msg.pack()
@@ -181,7 +178,6 @@ def create_error_packet(protocol, session_id, error_code, message):
     header = Header(
         msg_type=MessageType.ERROR,
         protocol=protocol,
-        session_id=session_id,
         seq=0,
         ack=0,
         length=len(payload)
@@ -189,12 +185,11 @@ def create_error_packet(protocol, session_id, error_code, message):
     
     return header.pack() + payload
 
-def create_ack_packet(protocol, session_id, ack_num):
+def create_ack_packet(protocol, ack_num):
     """Create an ACK packet"""
     header = Header(
         msg_type=MessageType.ACK,
         protocol=protocol,
-        session_id=session_id,
         seq=0,
         ack=ack_num,
         length=0
@@ -202,12 +197,11 @@ def create_ack_packet(protocol, session_id, ack_num):
     
     return header.pack()
 
-def create_data_packet(protocol, session_id, seq_num, data):
+def create_data_packet(protocol, seq_num, data):
     """Create a DATA packet"""
     header = Header(
         msg_type=MessageType.DATA,
         protocol=protocol,
-        session_id=session_id,
         seq=seq_num,
         ack=0,
         length=len(data)

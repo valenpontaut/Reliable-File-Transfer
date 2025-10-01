@@ -13,12 +13,11 @@ from .protocol import create_data_packet
 
 
 class GoBackNSender:
-    def __init__(self, sock, dest_addr, protocol_type, session_id, 
+    def __init__(self, sock, dest_addr, protocol_type, 
                  file_path, chunk_size, window_size, logger=None):
         self.sock = sock
         self.dest_addr = dest_addr
         self.protocol_type = protocol_type
-        self.session_id = session_id
         self.chunk_size = chunk_size
         self.window_size = window_size
         
@@ -163,7 +162,6 @@ class GoBackNSender:
         
         packet = create_data_packet(
             self.protocol_type,
-            self.session_id,
             seq_num,
             data
         )
