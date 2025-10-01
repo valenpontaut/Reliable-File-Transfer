@@ -189,6 +189,32 @@ def create_error_packet(protocol, session_id, error_code, message):
     
     return header.pack() + payload
 
+def create_ack_packet(protocol, session_id, ack_num):
+    """Create an ACK packet"""
+    header = Header(
+        msg_type=MessageType.ACK,
+        protocol=protocol,
+        session_id=session_id,
+        seq=0,
+        ack=ack_num,
+        length=0
+    )
+    
+    return header.pack()
+
+def create_data_packet(protocol, session_id, seq_num, data):
+    """Create a DATA packet"""
+    header = Header(
+        msg_type=MessageType.DATA,
+        protocol=protocol,
+        session_id=session_id,
+        seq=seq_num,
+        ack=0,
+        length=len(data)
+    )
+    
+    return header.pack() + data
+
 def parse_packet(data):
     """Parse a complete packet into header and payload"""
     header = Header.unpack(data)
