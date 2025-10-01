@@ -80,13 +80,13 @@ class GoBackNSender:
             self._send_available_packets()
             
             while not self.state.should_stop():
-                self._wait_for_any_event()
+                self.state.work_available.wait()
                 self.state.work_available.clear()
                 
                 if self.state.should_stop():
                     break
                 
-                if self.state.timeout_event.is_set():
+                if self.state.timeout:
                     self.logger.warning(f"Timeout detected, retransmitting from base {self.state.base}")
                     self.state.reset_to_base()
                 elif self.state.should_fast_retransmit():
@@ -101,29 +101,6 @@ class GoBackNSender:
                 
         except Exception as e:
             self.logger.error(f"Error in sender_loop: {e}")
-    
-    def _wait_for_any_event(self):
-        """Wait until any event is signaled - true event-driven approach"""
-        events = [self.state.work_available, self.state.timeout_event]
-        
-        if any(event.is_set() for event in events):
-            return
-            
-        wake_up = threading.Event()
-        
-        def event_waiter(event, wake_up_event):
-            while not event.is_set():
-                event.wait()
-            wake_up_event.set()
-        
-        waiters = []
-        for event in events:
-            waiter = threading.Thread(target=event_waiter, args=(event, wake_up), daemon=True)
-            waiter.start()
-            waiters.append(waiter)
-
-        while not wake_up.is_set():
-            wake_up.wait()
     
     def _send_available_packets(self):
         """Send all packets that can be sent in the current window"""

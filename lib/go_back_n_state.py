@@ -15,7 +15,7 @@ class GoBackNState:
         self.lock = threading.Lock()
         self.work_available = threading.Event()
         self.timer_thread = None
-        self.timeout_event = threading.Event()
+        self.timeout = False
         self.cancelled = False  # Flag for manual cancellation
         self.duplicate_ack_count = 0 
         
@@ -90,6 +90,7 @@ class GoBackNState:
             self.sent_packets.clear()
             self.next_seq_num = self.base
             self.duplicate_ack_count = 0
+            self.timeout = False
             self.stop_timer()
     
     def _start_timer(self):
@@ -105,7 +106,7 @@ class GoBackNState:
         """Stops the timeout timer thread"""
         if self.timer_thread:
             self.timer_thread = None  # Signal daemon thread to stop
-            self.timeout_event.clear()
+            self.timeout = False
     
     def _timer_loop(self):
         """Timer thread loop - signals timeouts"""
@@ -116,7 +117,8 @@ class GoBackNState:
                 break
                 
             if timeout_duration <= 0:
-                self.timeout_event.set()
+                self.work_available.set()
+                self.timeout = True
                 break
             
             time.sleep(timeout_duration)
