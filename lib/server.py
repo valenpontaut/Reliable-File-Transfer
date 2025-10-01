@@ -36,9 +36,10 @@ class FileTransferServer:
             while self.running:
                 try:
                     data, client_address = self.socket.recvfrom(2048)
-                    self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
+                    #self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
                     
                     if client_address not in self.clients:
+                        self.logger.info(f"New client connected: {client_address}")
                         q = queue.Queue()
                         client = clientThread.ClientThread(client_address, self.socket, self.storage_dir, q)
                         client.start()
