@@ -1,12 +1,10 @@
 import threading
-import socket
 import queue
-import time
 import os
 import logging
 from .go_back_n_sender import GoBackNSender
-from .protocol import (MessageType, Header, parse_packet, Protocol, Operation,
-                      StartMessage, ReadyMessage, ErrorMessage, ErrorCode,
+from .protocol import (MessageType, parse_packet, Protocol, Operation,
+                      StartMessage, ErrorCode,
                       create_ready_packet, create_error_packet)
 
 TIMEOUT_DURATION = 1.0

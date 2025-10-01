@@ -6,11 +6,10 @@ client and server for reliable data transmission over UDP.
 """
 
 import threading
-import time
 import logging
 from .go_back_n_state import GoBackNState
 from .file_chunker import FileChunker
-from .protocol import MessageType, Header, create_data_packet
+from .protocol import create_data_packet
 
 
 class GoBackNSender:
