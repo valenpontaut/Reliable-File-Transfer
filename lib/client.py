@@ -1,19 +1,38 @@
 import socket
 import logging
 import os
-from lib.protocol import Operation, create_start_packet, ReadyMessage, parse_packet, MessageType
+from lib.file_assembler import FileAssembler
+from lib.go_back_n_sender import GoBackNSender
+from lib.protocol import ErrorCode, Operation, create_start_packet, ReadyMessage, parse_packet, MessageType, ErrorMessage
+
+from lib.packet_processor import PacketProcessor
+
+
+PACKET_RECEIVE_SIZE = 2048
+CHUNK_OFFER_SIZE = 1024
+TIMEOUT = 1
+WIND_GBN_OFFER = 5
+WIND_SW_OFFER = 1 
+
+class ServerError(Exception):
+    pass
+
 
 class FileTransferClient:
     def __init__(self, serverHost='localhost', serverPort=8000, protocol='stop-and-wait'):
+        self.dest_addr = (serverHost, serverPort)  
         self.serverHost = serverHost
         self.serverPort = serverPort
         self.protocol = protocol
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.socket.settimeout(5)
+        self.socket.settimeout(TIMEOUT)
         self.logger = logging.getLogger(__name__)
-        self.chunk = 1024
-        self.wnd = 5
-    
+        self.chunk = CHUNK_OFFER_SIZE 
+        if self.protocol == 'go-back-n':
+            self.wnd = WIND_GBN_OFFER        
+        elif self.protocol == 'stop-and-wait':
+            self.wnd = WIND_SW_OFFER
+
     def _connect(self, filename, operation):
         for _ in range(5):
             try:
@@ -23,6 +42,9 @@ class FileTransferClient:
                 break
             except socket.timeout:
                 self.logger.warning("Timeout waiting for server response, retrying...")
+            except ServerError as se:
+                self.logger.error(f"Server error during connection: {se.decode()}")
+                return False
         else:
             self.logger.error("Failed to receive response from server after multiple attempts")
             self._close_socket()
@@ -52,7 +74,9 @@ class FileTransferClient:
             if not self._connect(filename, Operation.UPLOAD):
                 return False
             
-            # TODO: Implementar envío de datos con protocolo
+            #### hay que ver el tema del handshake
+            
+            self._start_go_back_n_transfer(src_path, window_size=self.wnd)  
 
             self.logger.info("Upload completed successfully")
             return True
@@ -61,19 +85,67 @@ class FileTransferClient:
             self.logger.error(f"Upload failed: {e}")
             return False
     
+    def _start_go_back_n_transfer(self, file_path, window_size):
+        """Starts the transfer using Go-Back-N"""
+        try:
+            # Create and start Go-Back-N sender
+            self.gbn_sender = GoBackNSender(
+                sock=self.socket,
+                dest_addr=self.dest_addr,
+                protocol_type=self.protocol,
+                file_path=file_path,
+                chunk_size=self.chunk,
+                window_size=window_size,
+                logger=self.logger
+            )
+            
+            self.gbn_sender.start_transfer()
+            self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}")
+            
+        except Exception as e:
+            self.logger.error(f"Error starting transfer: {e}")
+            self._send_error(ErrorCode.INVALID_PARAMS, str(e))
+
+
+
     def download_file(self, filename, dst_path='.'):
         self.logger.info(f"Starting download: {filename} -> {dst_path}")
         
         download_message = f"DOWNLOAD:{filename}"
         self.logger.debug(f"Sending download request: {download_message}")
         self.file_size = 0
+
         try:
             if not self._connect(filename, Operation.DOWNLOAD):
                 return False
-
-            # TODO: Implementar recepcion de datos con protocolo
             
-            return True
+            self.logger.info(f"Expected file size: {self.file_size} bytes")
+
+            processor = PacketProcessor(self.socket, self.dest_addr ,self.protocol)
+            assembler = FileAssembler(dst_path, filename, self.file_size)
+            counter_timeout= 0
+            while not assembler.file_completed() and counter_timeout < 5:
+                try:
+                    packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
+                    self.logger.info(f"Data received")
+                    counter_timeout= 0
+                    chunks = processor.process_packet(packet_data)
+                    for chunk in chunks:
+                        logging.debug(f"Processing chunk of size {len(chunk)} bytes")
+                        assembler.add_chunk(chunk)
+                    self.logger.debug(f"Progress: {assembler.get_size()} bytes")
+                except Exception as e:
+                    self.logger.error(f"Error: {e}")
+                    counter_timeout +=1
+                    
+            assembler.close()
+
+            if assembler.file_completed():
+                self.logger.info("Download completed successfully")
+                return True
+            else:
+                self.logger.warning(f"Download incomplete: {assembler.get_size()}/{self.file_size} bytes")
+                return False
             
         except Exception as e:
             self.logger.error(f"Download failed: {e}")
@@ -82,9 +154,10 @@ class FileTransferClient:
     def disconnect(self):
         if self.socket:
             try:
-                self.socket.sendto("DISCONNECT".encode('utf-8'), (self.serverHost, self.serverPort))
                 self.socket.close()
                 self.logger.info("Disconnected from server")
+            except socket.timeout:
+                self.logger.warning("Timeout waiting for server response, retrying...")
             except Exception as e:
                 self.logger.error(f"Error during disconnect: {e}")
 
@@ -106,20 +179,15 @@ class FileTransferClient:
         self.socket.sendto(packet, (self.serverHost, self.serverPort))
 
     def _receive_ready(self):
-        data, _ = self.socket.recvfrom(1024)
+        data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
         header, payload = parse_packet(data)
         if header.type == MessageType.READY:
             ready_msg = ReadyMessage.unpack(payload)
-            if ready_msg.accepted_chunk <= self.chunk:
-                self.logger.info(f"Server ready. Accepted chunk size: {ready_msg.accepted_chunk}")
-                self.chunk = ready_msg.accepted_chunk
-            else:
-                self.logger.warning(f"Server accepted chunk size {ready_msg.accepted_chunk} exceeds client chunk size {self.chunk}. Using client chunk size.")
-            if ready_msg.wnd_size <= self.wnd:
-                self.wnd = ready_msg.wnd_size
-                self.logger.info(f"Server window size set to: {self.wnd}")
-            else:
-                self.logger.warning(f"Server window size {ready_msg.wnd_size} exceeds client window size {self.wnd}. Using client window size.")
+            self.chunk = ready_msg.accepted_chunk                
+            self.wnd = ready_msg.accepted_wnd
             self.file_size = ready_msg.file_size
+        elif header.type == MessageType.ERROR:
+            error_msg = ErrorMessage.unpack(payload)
+            raise ServerError(error_msg.message)
         else:
             raise ValueError(f"Unexpected message type: {header.type}")

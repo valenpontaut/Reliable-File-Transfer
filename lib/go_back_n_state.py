@@ -48,7 +48,7 @@ class GoBackNState:
             
             if index == len(self.sent_packets):
                 self.sent_packets.append(time.time())
-            elif index < len(self.sent_packets):
+            elif index < len(self.sent_packets): # podriamos borrarlo 
                 self.sent_packets[index] = time.time()
             else:
                 raise ValueError(f"Invalid seq_num {seq_num}, expected <= {self.base + len(self.sent_packets)}")
@@ -64,7 +64,7 @@ class GoBackNState:
             if ack_num > self.base:
                 packets_acked = ack_num - self.base
                 self.sent_packets = self.sent_packets[packets_acked:]
-                self.base = ack_num + 1
+                self.base = ack_num
                 self.duplicate_ack_count = 0
 
                 self.stop_timer()

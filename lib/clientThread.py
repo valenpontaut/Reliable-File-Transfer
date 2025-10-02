@@ -93,7 +93,7 @@ class ClientThread(threading.Thread):
         accepted_wnd = start_msg.wnd_size
 
         ready_packet = create_ready_packet(
-            protocol = self.protocol,
+            protocol = self.protocol_type,
             accepted_chunk = accepted_chunk,
             accepted_wnd = accepted_wnd,
             file_size = self.file_size
@@ -109,7 +109,7 @@ class ClientThread(threading.Thread):
         elif header.type == MessageType.DATA:
             self._handle_data_msg(header, payload)
         elif header.type == MessageType.ACK:
-            self._handle_ack_msg(header, payload)
+            self._handle_ack_msg(header)
         elif header.type == MessageType.ERROR:
             self._handle_error_msg(header, payload)
         else:
@@ -119,7 +119,7 @@ class ClientThread(threading.Thread):
     def _handle_start_msg(self, header, payload):
         start_msg = StartMessage.unpack(payload)
         self.operation = start_msg.operation
-        self.protocol = header.protocol
+        self.protocol_type = header.protocol
         if start_msg.operation == Operation.UPLOAD:
             self.file_size = start_msg.file_size
             self._send_ready(start_msg)
@@ -131,6 +131,7 @@ class ClientThread(threading.Thread):
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
             if self.protocol_type == Protocol.GO_BACK_N:
+                self.logger.info("Starting Go-Back-N transfer")
                 self._start_go_back_n_transfer(path, start_msg.wnd_size)
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")

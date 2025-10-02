@@ -15,10 +15,11 @@ class PacketProcessor:
     Supports both Go-Back-N and Stop-and-Wait protocols
     """
     
-    def __init__(self, socket_conn, protocol_type):
+    def __init__(self, socket_conn, dest_addr, protocol_type):
+        self.dest_addr = dest_addr
         self.socket = socket_conn
         self.protocol_type = protocol_type
-        self.logger = logging.getLogger(f"{__name__}.{protocol_type.name}")
+        self.logger = logging.getLogger(f"{__name__}.{protocol_type}")
         
         self.expected_seq_num = 0
         self.received_buffer = {}  # seq_num -> data (for out-of-order packets)
@@ -90,7 +91,7 @@ class PacketProcessor:
             )
             
             ack_packet = header.pack()
-            self.socket.send(ack_packet)
+            self.socket.sendto(ack_packet, self.dest_addr)
             self.logger.debug(f"Sent ACK for seq={ack_num}")
             
         except Exception as e:
