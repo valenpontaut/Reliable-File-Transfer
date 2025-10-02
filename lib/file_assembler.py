@@ -22,6 +22,7 @@ class FileAssembler:
         Each chunk should be a bytes-like object.
         """
         self.file_handle.write(chunk)
+        self.file_handle.flush()
         self.bytes_written += len(chunk)
         self.logger.debug(f"Wrote chunk of size {len(chunk)} bytes")
 

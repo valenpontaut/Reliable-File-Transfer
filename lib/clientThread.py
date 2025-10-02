@@ -8,7 +8,7 @@ from .protocol import (MessageType, parse_packet, Protocol, Operation,
                       create_ready_packet, create_error_packet)
 
 TIMEOUT_DURATION = 1.0
-
+CHUNK_SIZE = 1024
 
 class ClientThread(threading.Thread):
     def __init__(self, client_addr, sock, storage_dir, q):
@@ -22,7 +22,7 @@ class ClientThread(threading.Thread):
         self.operation = None
         self.filename = None
         self.file_size = 0
-        self.chunk_size = 512
+        self.chunk_size = CHUNK_SIZE
         
         # Go-Back-N sender for file transfers
         self.gbn_sender = None

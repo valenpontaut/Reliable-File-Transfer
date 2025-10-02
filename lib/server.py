@@ -5,6 +5,8 @@ import threading
 from . import clientThread
 import queue
 
+PACKET_RECEIVE_SIZE = 2048
+
 class FileTransferServer:
     def __init__(self, host='localhost', port=8080, storage_dir='./storage'):
         self.host = host
@@ -35,7 +37,7 @@ class FileTransferServer:
 
             while self.running:
                 try:
-                    data, client_address = self.socket.recvfrom(2048)
+                    data, client_address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
                     #self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
                     
                     if client_address not in self.clients:
