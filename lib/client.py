@@ -4,7 +4,7 @@ import os
 from lib.file_assembler import FileAssembler
 from lib.go_back_n_sender import GoBackNSender
 from lib.protocol import ErrorCode, Operation, create_start_packet, ReadyMessage, parse_packet, MessageType, ErrorMessage
-
+from lib.protocol import Protocol
 from lib.packet_processor import PacketProcessor
 
 
@@ -23,15 +23,11 @@ class FileTransferClient:
         self.dest_addr = (serverHost, serverPort)  
         self.serverHost = serverHost
         self.serverPort = serverPort
-        self.protocol = protocol
+        self.protocol, self.wnd =  (Protocol.GO_BACK_N, WIND_GBN_OFFER) if protocol == 'go-back-n' else (Protocol.STOP_AND_WAIT, WIND_SW_OFFER)
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.settimeout(TIMEOUT)
         self.logger = logging.getLogger(__name__)
         self.chunk = CHUNK_OFFER_SIZE 
-        if self.protocol == 'go-back-n':
-            self.wnd = WIND_GBN_OFFER        
-        elif self.protocol == 'stop-and-wait':
-            self.wnd = WIND_SW_OFFER
 
     def _connect(self, filename, operation):
         for _ in range(5):
