@@ -64,15 +64,9 @@ class GoBackNSender:
             
         old_base = self.state.base
         
-        if self.state.ack_received(ack_num):
-            self.logger.debug(f"ACK received: {ack_num}, new base: {self.state.base}")
-            
-            packets_acked = self.state.base - old_base
-            if packets_acked > 0:
-                self.packet_buffer = self.packet_buffer[packets_acked:]
-                
-            return True
-        return False
+        self.state.ack_received(ack_num, self.packet_buffer)
+        self.logger.debug(f"ACK received: {ack_num}, new base: {self.state.base}")
+
     
     def _sender_loop(self):
         """Main packet sending loop (runs in separate thread)"""
@@ -124,7 +118,7 @@ class GoBackNSender:
             return
             
         current_size = len(self.packet_buffer)
-        
+        self.logger.debug(f"Filling buffer if needed: current_size={current_size}, window_size={self.window_size}")
         if current_size < self.window_size:
             chunks_needed = self.window_size - current_size
             new_chunk_data = self.file_chunker.get_chunks(chunks_needed)

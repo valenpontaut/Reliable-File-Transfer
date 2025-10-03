@@ -1,5 +1,6 @@
 import threading
 import time
+import logging
 
 TIMEOUT_DURATION = 1.0
 
@@ -18,6 +19,7 @@ class GoBackNState:
         self.timeout = False
         self.cancelled = False  # Flag for manual cancellation
         self.duplicate_ack_count = 0 
+        self.logger = logging.getLogger(__name__)
         
     def can_send(self):
         """Checks if more packets can be sent"""
@@ -58,7 +60,7 @@ class GoBackNState:
             if len(self.sent_packets) == 1 and not self.timer_thread:
                 self._start_timer()
             
-    def ack_received(self, ack_num):
+    def ack_received(self, ack_num, packet_buffer):
         """Processes a received ACK"""
         with self.lock:
             if ack_num > self.base:
@@ -66,11 +68,14 @@ class GoBackNState:
                 self.sent_packets = self.sent_packets[packets_acked:]
                 self.base = ack_num
                 self.duplicate_ack_count = 0
-
-                self.stop_timer()
+                self._stop_timer()
                 if self.sent_packets:
                     self._start_timer()
                 
+                del packet_buffer[:packets_acked]
+                self.logger.debug(f"Sliding window: removed {packets_acked} packets from buffer, "
+                                f"new buffer size: {len(packet_buffer)}")
+
                 self.work_available.set()
                 return True
             elif ack_num == self.base:
@@ -91,7 +96,7 @@ class GoBackNState:
             self.next_seq_num = self.base
             self.duplicate_ack_count = 0
             self.timeout = False
-            self.stop_timer()
+            self._stop_timer()
     
     def _start_timer(self):
         """Starts the timeout timer thread"""
@@ -102,7 +107,7 @@ class GoBackNState:
         """Clean up all resources and stop background threads"""
         self._stop_timer()
         
-    def stop_timer(self):
+    def _stop_timer(self):
         """Stops the timeout timer thread"""
         if self.timer_thread:
             self.timer_thread = None  # Signal daemon thread to stop

@@ -1,6 +1,5 @@
 import os
 
-
 class FileChunker:
     """Handles file reading and partitioning into chunks"""
     
@@ -26,7 +25,6 @@ class FileChunker:
                 break
                 
             bytes_to_read = min(self.chunk_size, self.file_size - self.current_position) 
-            
             if bytes_to_read <= 0:
                 break
                 

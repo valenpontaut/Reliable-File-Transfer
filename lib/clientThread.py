@@ -5,7 +5,7 @@ import logging
 from .go_back_n_sender import GoBackNSender
 from .protocol import (MessageType, parse_packet, Protocol, Operation,
                       StartMessage, ErrorCode,
-                      create_ready_packet, create_error_packet)
+                      create_ready_packet, create_error_packet, create_data_packet)
 
 TIMEOUT_DURATION = 1.0
 CHUNK_SIZE = 1024
@@ -24,7 +24,6 @@ class ClientThread(threading.Thread):
         self.file_size = 0
         self.chunk_size = CHUNK_SIZE
         
-        # Go-Back-N sender for file transfers
         self.gbn_sender = None
         self.storage_dir = storage_dir
         self.message_queue = q
@@ -58,7 +57,7 @@ class ClientThread(threading.Thread):
             )
             
             self.gbn_sender.start_transfer()
-            self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}")
+            self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}, chunk_size={self.chunk_size}")
             
         except Exception as e:
             self.logger.error(f"Error starting transfer: {e}")
@@ -130,9 +129,7 @@ class ClientThread(threading.Thread):
                 raise Exception("File not found")
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
-            if self.protocol_type == Protocol.GO_BACK_N:
-                self.logger.info("Starting Go-Back-N transfer")
-                self._start_go_back_n_transfer(path, start_msg.wnd_size)
+            self._start_go_back_n_transfer(path, start_msg.wnd_size)
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")
             return
