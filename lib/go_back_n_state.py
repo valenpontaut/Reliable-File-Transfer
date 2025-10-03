@@ -1,21 +1,24 @@
 import threading
 import time
 import logging
+from lib.protocol import create_data_packet
 
 TIMEOUT_DURATION = 1.0
 
 class GoBackNState:
     """Sliding window state for Go-Back-N"""
-    def __init__(self, window_size, file_size, chunk_size):
+    def __init__(self, window_size, file_size, chunk_size, protocol_type):
         self.base = 0  
         self.next_seq_num = 0 
         self.window_size = window_size
         self.file_size = file_size
         self.chunk_size = chunk_size
+        self.protocol_type = protocol_type
         self.sent_packets = []  # list of timestamps starting from base (paquetes que todavía no tienen ack)
         self.lock = threading.Lock()
         self.work_available = threading.Event()
         self.timer_thread = None
+        self.timer_stop_event = threading.Event()
         self.timeout = False
         self.cancelled = False  # Flag for manual cancellation
         self.duplicate_ack_count = 0 
@@ -42,20 +45,23 @@ class GoBackNState:
         """Cancel the transfer"""
         self.cancelled = True
         self.work_available.set()  # Wake up any waiting threads
-        
-    def register_sent_packet(self, seq_num):
-        """Registers a sent packet"""
+
+    def send_and_register_packet(self, sock, dest_addr, packet_buffer):
+        """Sends and registers a sent packet"""
         with self.lock:
-            index = seq_num - self.base
+            buffer_index = self.next_seq_num - self.base
+            if buffer_index >= len(packet_buffer):
+                return False
+            data = packet_buffer[buffer_index]
+            packet = create_data_packet(self.protocol_type, self.next_seq_num, data)
+            self.logger.debug(f"Registering sent packet: seq_num={self.next_seq_num}, base={self.base}, bytes: {len(data)} ")
+            sock.sendto(packet, dest_addr)
+            index = self.next_seq_num - self.base
             
             if index == len(self.sent_packets):
                 self.sent_packets.append(time.time())
-            elif index < len(self.sent_packets): # podriamos borrarlo 
-                self.sent_packets[index] = time.time()
-            else:
-                raise ValueError(f"Invalid seq_num {seq_num}, expected <= {self.base + len(self.sent_packets)}")
 
-            self.next_seq_num = max(self.next_seq_num, seq_num + 1) # If it's a retransmission, don't move back the next_seq_num
+            self.next_seq_num += 1
 
             if len(self.sent_packets) == 1 and not self.timer_thread:
                 self._start_timer()
@@ -64,10 +70,12 @@ class GoBackNState:
         """Processes a received ACK"""
         with self.lock:
             if ack_num > self.base:
+                self.logger.debug(f"ACK received: {ack_num}, old base: {self.base}")
                 packets_acked = ack_num - self.base
                 self.sent_packets = self.sent_packets[packets_acked:]
                 self.base = ack_num
                 self.duplicate_ack_count = 0
+                
                 self._stop_timer()
                 if self.sent_packets:
                     self._start_timer()
@@ -100,6 +108,8 @@ class GoBackNState:
     
     def _start_timer(self):
         """Starts the timeout timer thread"""
+        self._stop_timer()
+        self.timer_stop_event.clear()
         self.timer_thread = threading.Thread(target=self._timer_loop, daemon=True)
         self.timer_thread.start()
     
@@ -110,15 +120,16 @@ class GoBackNState:
     def _stop_timer(self):
         """Stops the timeout timer thread"""
         if self.timer_thread:
-            self.timer_thread = None  # Signal daemon thread to stop
+            self.timer_stop_event.set() # Signal thread to stop
+            self.timer_thread = None
             self.timeout = False
     
     def _timer_loop(self):
         """Timer thread loop - signals timeouts"""
-        while self.timer_thread is not None:
+        while not self.timer_stop_event.is_set():
             timeout_duration = self._get_next_timeout()
             
-            if timeout_duration is None or self.timer_thread is None:
+            if timeout_duration is None or self.timer_stop_event.is_set():
                 break
                 
             if timeout_duration <= 0:
@@ -126,7 +137,8 @@ class GoBackNState:
                 self.timeout = True
                 break
             
-            time.sleep(timeout_duration)
+            if self.timer_stop_event.wait(timeout_duration):
+                break 
 
     def _get_next_timeout(self):
         """Gets the time until next timeout, or None if no packets pending"""

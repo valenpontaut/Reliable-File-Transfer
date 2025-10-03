@@ -11,7 +11,7 @@ from lib.packet_processor import PacketProcessor
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
 TIMEOUT = 1
-WIND_GBN_OFFER = 8
+WIND_GBN_OFFER = 50
 WIND_SW_OFFER = 1 
 
 class ServerError(Exception):

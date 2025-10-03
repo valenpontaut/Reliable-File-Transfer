@@ -24,7 +24,7 @@ class GoBackNSender:
         self.logger = logger or logging.getLogger(f"{__name__}")
         
         self.file_chunker = FileChunker(file_path, chunk_size)
-        self.state = GoBackNState(window_size, self.file_chunker.file_size, chunk_size)
+        self.state = GoBackNState(window_size, self.file_chunker.file_size, chunk_size, protocol_type)
         
         self.packet_buffer = []  # Starts empty, grows to window_size
         
@@ -61,11 +61,8 @@ class GoBackNSender:
         """
         if not self.state:
             return False
-            
-        old_base = self.state.base
         
         self.state.ack_received(ack_num, self.packet_buffer)
-        self.logger.debug(f"ACK received: {ack_num}, new base: {self.state.base}")
 
     
     def _sender_loop(self):
@@ -103,13 +100,8 @@ class GoBackNSender:
         while self.state.can_send():
             if self.state.should_fast_retransmit():
                 break
-                
-            seq_num = self.state.next_seq_num
-            buffer_index = seq_num - self.state.base
             
-            if buffer_index < len(self.packet_buffer):
-                self._send_buffered_packet(seq_num, buffer_index)
-            else:
+            if not self.state.send_and_register_packet(self.sock, self.dest_addr, self.packet_buffer):
                 break
                 
     def _fill_buffer_if_needed(self):
@@ -123,22 +115,4 @@ class GoBackNSender:
             chunks_needed = self.window_size - current_size
             new_chunk_data = self.file_chunker.get_chunks(chunks_needed)
             self.packet_buffer.extend(new_chunk_data)
-                    
-    def _send_buffered_packet(self, seq_num, buffer_index):
-        """Send a packet from the buffer"""
-        if buffer_index >= len(self.packet_buffer):
-            return False
-            
-        data = self.packet_buffer[buffer_index]
-        
-        packet = create_data_packet(
-            self.protocol_type,
-            seq_num,
-            data
-        )
-        self.sock.sendto(packet, self.dest_addr)
-        
-        self.state.register_sent_packet(seq_num)
-        
-        self.logger.debug(f"Sent buffered packet seq={seq_num}, bytes={len(data)}")
-        return True
+            self.logger.debug(f"Buffer filled: new_size={len(self.packet_buffer)}")
