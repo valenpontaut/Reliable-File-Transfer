@@ -2,12 +2,13 @@ import threading
 import time
 import logging
 from lib.protocol import create_data_packet
+from lib.file_chunker import FileChunker
 
 TIMEOUT_DURATION = 1.0
 
 class GoBackNState:
     """Sliding window state for Go-Back-N"""
-    def __init__(self, window_size, file_size, chunk_size, protocol_type):
+    def __init__(self, window_size, file_size, chunk_size, protocol_type, file_path):
         self.base = 0  
         self.next_seq_num = 0 
         self.window_size = window_size
@@ -15,6 +16,8 @@ class GoBackNState:
         self.chunk_size = chunk_size
         self.protocol_type = protocol_type
         self.sent_packets = []  # list of timestamps starting from base (paquetes que todavía no tienen ack)
+        self.packet_buffer = [] # buffered data packets to send
+        self.file_chunker = FileChunker(file_path, chunk_size)
         self.lock = threading.Lock()
         self.work_available = threading.Event()
         self.timer_thread = None
@@ -46,13 +49,13 @@ class GoBackNState:
         self.cancelled = True
         self.work_available.set()  # Wake up any waiting threads
 
-    def send_and_register_packet(self, sock, dest_addr, packet_buffer):
+    def send_and_register_packet(self, sock, dest_addr):
         """Sends and registers a sent packet"""
         with self.lock:
             buffer_index = self.next_seq_num - self.base
-            if buffer_index >= len(packet_buffer):
+            if buffer_index >= len(self.packet_buffer):
                 return False
-            data = packet_buffer[buffer_index]
+            data = self.packet_buffer[buffer_index]
             packet = create_data_packet(self.protocol_type, self.next_seq_num, data)
             self.logger.debug(f"Registering sent packet: seq_num={self.next_seq_num}, base={self.base}, bytes: {len(data)} ")
             sock.sendto(packet, dest_addr)
@@ -66,7 +69,7 @@ class GoBackNState:
             if len(self.sent_packets) == 1 and not self.timer_thread:
                 self._start_timer()
             
-    def ack_received(self, ack_num, packet_buffer):
+    def ack_received(self, ack_num):
         """Processes a received ACK"""
         with self.lock:
             if ack_num > self.base:
@@ -80,9 +83,9 @@ class GoBackNState:
                 if self.sent_packets:
                     self._start_timer()
                 
-                del packet_buffer[:packets_acked]
+                del self.packet_buffer[:packets_acked]
                 self.logger.debug(f"Sliding window: removed {packets_acked} packets from buffer, "
-                                f"new buffer size: {len(packet_buffer)}")
+                                f"new buffer size: {len(self.packet_buffer)}")
 
                 self.work_available.set()
                 return True
@@ -92,6 +95,18 @@ class GoBackNState:
                     self.work_available.set()
         return False
     
+    def fill_packet_buffer(self):
+        with self.lock:
+            if not self.has_more_data():
+                return
+            current_size = len(self.packet_buffer)
+            self.logger.debug(f"Filling buffer if needed: current_size={current_size}, window_size={self.window_size}")
+            if current_size < self.window_size:
+                chunks_needed = self.window_size - current_size
+                new_chunk_data = self.file_chunker.get_chunks(chunks_needed)
+                self.packet_buffer.extend(new_chunk_data)
+                self.logger.debug(f"Buffer filled: new_size={len(self.packet_buffer)}")
+
     def should_fast_retransmit(self):
         """Check if fast retransmit should be triggered"""
         with self.lock:
@@ -116,6 +131,7 @@ class GoBackNState:
     def close(self):
         """Clean up all resources and stop background threads"""
         self._stop_timer()
+        self.file_chunker.close()
         
     def _stop_timer(self):
         """Stops the timeout timer thread"""

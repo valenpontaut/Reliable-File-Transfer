@@ -49,18 +49,15 @@ class FileTransferClient:
 
     def upload_file(self, src_path, filename=None):
         """Sube un archivo al servidor"""
-        if not os.path.exists(src_path):
-            self.logger.error(f"Source file not found: {src_path}")
+        path = src_path + '/' + filename
+        if not os.path.exists(path):
+            self.logger.error(f"File not found: {src_path}")
             return False
-        
-        if not filename:
-            filename = os.path.basename(src_path)
         
         self.logger.info(f"Starting upload: {src_path} -> {filename}")
 
-
         try:
-            with open(src_path, 'rb') as f:
+            with open(path, 'rb') as f:
                 file_data = f.read()
             
             self.file_size = len(file_data)
@@ -71,7 +68,7 @@ class FileTransferClient:
                 return False
             
             
-            self._start_go_back_n_transfer(src_path, window_size=self.wnd)
+            self._start_go_back_n_transfer(path, window_size=self.wnd)
 
             self._receive_acks()
 
@@ -126,8 +123,7 @@ class FileTransferClient:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
                     self.logger.info(f"Data received")
                     counter_timeout= 0
-                    header, payload = parse_packet(packet_data)
-                    chunks = processor.process_packet(header, payload)
+                    chunks = processor.process_packet(packet_data)
                     for chunk in chunks:
                         logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                         assembler.add_chunk(chunk)

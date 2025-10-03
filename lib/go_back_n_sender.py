@@ -9,7 +9,6 @@ import threading
 import logging
 from .go_back_n_state import GoBackNState
 from .file_chunker import FileChunker
-from .protocol import create_data_packet
 
 
 class GoBackNSender:
@@ -24,9 +23,8 @@ class GoBackNSender:
         self.logger = logger or logging.getLogger(f"{__name__}")
         
         self.file_chunker = FileChunker(file_path, chunk_size)
-        self.state = GoBackNState(window_size, self.file_chunker.file_size, chunk_size, protocol_type)
-        
-        self.packet_buffer = []  # Starts empty, grows to window_size
+        self.state = GoBackNState(window_size, self.file_chunker.file_size, chunk_size, protocol_type, file_path)
+
         
         self.sender_thread = None
         
@@ -38,8 +36,6 @@ class GoBackNSender:
             
         self.sender_thread = threading.Thread(target=self._sender_loop, daemon=True)
         self.sender_thread.start()
-        self.logger.info(f"Go-Back-N transfer started: window_size={self.window_size}, "
-                        f"file_size={self.file_chunker.file_size}")
     
     def stop_transfer(self):
         """Stop the transfer and clean up all resources"""
@@ -51,10 +47,6 @@ class GoBackNSender:
         if self.state:
             self.state.close()
         
-        if self.file_chunker:
-                self.file_chunker.close()
-                self.logger.debug("File chunker closed")
-        
     def handle_ack(self, ack_num):
         """
         Handle received ACK
@@ -62,7 +54,7 @@ class GoBackNSender:
         if not self.state:
             return False
         
-        self.state.ack_received(ack_num, self.packet_buffer)
+        self.state.ack_received(ack_num)
 
     
     def _sender_loop(self):
@@ -95,24 +87,10 @@ class GoBackNSender:
     
     def _send_available_packets(self):
         """Send all packets that can be sent in the current window"""
-        self._fill_buffer_if_needed()
+        self.state.fill_packet_buffer()
         
         while self.state.can_send():
             if self.state.should_fast_retransmit():
                 break
-            
-            if not self.state.send_and_register_packet(self.sock, self.dest_addr, self.packet_buffer):
+            if not self.state.send_and_register_packet(self.sock, self.dest_addr):
                 break
-                
-    def _fill_buffer_if_needed(self):
-        """Fill buffer with new chunks using sliding window approach"""
-        if not self.state.has_more_data():
-            return
-            
-        current_size = len(self.packet_buffer)
-        self.logger.debug(f"Filling buffer if needed: current_size={current_size}, window_size={self.window_size}")
-        if current_size < self.window_size:
-            chunks_needed = self.window_size - current_size
-            new_chunk_data = self.file_chunker.get_chunks(chunks_needed)
-            self.packet_buffer.extend(new_chunk_data)
-            self.logger.debug(f"Buffer filled: new_size={len(self.packet_buffer)}")

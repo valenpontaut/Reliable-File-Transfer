@@ -6,11 +6,11 @@ import logging
 from lib.file_assembler import FileAssembler
 from lib.packet_processor import PacketProcessor
 from .go_back_n_sender import GoBackNSender
-from .protocol import (MessageType, parse_packet, Protocol, Operation,
+from .protocol import (Header, MessageType, parse_packet, Protocol, Operation,
                       StartMessage, ErrorCode,
                       create_ready_packet, create_error_packet, create_data_packet)
 
-TIMEOUT_DURATION = 1.0
+TIMEOUT_DURATION = 1
 CHUNK_SIZE = 1024
 PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
@@ -144,9 +144,9 @@ class ClientThread(threading.Thread):
             return
         
 
-    def _handle_data_msg(self, header, payload): 
+    def _handle_data_msg(self, header: Header, payload): 
         self.logger.info(f"Data received")
-        chunks = self.processor.process_packet(header, payload)
+        chunks = self.processor.process_packet(header.pack() + payload)
         for chunk in chunks:
             logging.debug(f"Processing chunk of size {len(chunk)} bytes")
             self.assembler.add_chunk(chunk)
@@ -155,5 +155,3 @@ class ClientThread(threading.Thread):
             self.assembler.close()
             self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
             self.stop()
-
-
