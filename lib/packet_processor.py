@@ -24,12 +24,11 @@ class PacketProcessor:
         self.expected_seq_num = 0
         self.received_buffer = {}  # seq_num -> data (for out-of-order packets)
         
-    def process_packet(self, packet_data):
+    def process_packet(self, header, payload):
         """
         Process a received packet and return a list of completed data chunks
         """
         try:
-            header, payload = parse_packet(packet_data)
             
             if header.type != MessageType.DATA:
                 self.logger.debug(f"Ignoring packet: type={header.type}")

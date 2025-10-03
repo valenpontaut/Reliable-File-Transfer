@@ -2,6 +2,9 @@ import threading
 import queue
 import os
 import logging
+
+from lib.file_assembler import FileAssembler
+from lib.packet_processor import PacketProcessor
 from .go_back_n_sender import GoBackNSender
 from .protocol import (MessageType, parse_packet, Protocol, Operation,
                       StartMessage, ErrorCode,
@@ -9,6 +12,8 @@ from .protocol import (MessageType, parse_packet, Protocol, Operation,
 
 TIMEOUT_DURATION = 1.0
 CHUNK_SIZE = 1024
+PACKET_RECEIVE_SIZE = 2048
+MAX_TIMEOUTS = 10
 
 class ClientThread(threading.Thread):
     def __init__(self, client_addr, sock, storage_dir, q):
@@ -31,12 +36,14 @@ class ClientThread(threading.Thread):
         
 
     def run(self):
-        while self.running:
+        timeout_count = 0
+        while self.running and timeout_count < MAX_TIMEOUTS:
             try:
                 message = self.message_queue.get(timeout=TIMEOUT_DURATION)
                 self.logger.info(f"[{self.client_addr}] Message received: {message}")
                 self._handle_msg(message)
             except queue.Empty:
+                timeout_count += 1
                 continue
             except Exception as e:   
                 self.logger.error(f"[{self.client_addr}] Exception: {e}", exc_info=True)
@@ -119,13 +126,15 @@ class ClientThread(threading.Thread):
         start_msg = StartMessage.unpack(payload)
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
+        self.filename = start_msg.filename.decode()
         if start_msg.operation == Operation.UPLOAD:
             self.file_size = start_msg.file_size
+            self.processor = PacketProcessor(self.sock, self.client_addr ,self.protocol_type)
+            self.assembler = FileAssembler(self.storage_dir, self.filename, self.file_size)
             self._send_ready(start_msg)
         elif start_msg.operation == Operation.DOWNLOAD:
-            path = self.storage_dir + "/" + start_msg.filename.decode()
+            path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
-                
                 raise Exception("File not found")
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
@@ -135,6 +144,16 @@ class ClientThread(threading.Thread):
             return
         
 
-    def _handle_data_msg(self, header, payload):
-        pass  # TODO: Implement data message handling
+    def _handle_data_msg(self, header, payload): 
+        self.logger.info(f"Data received")
+        chunks = self.processor.process_packet(header, payload)
+        for chunk in chunks:
+            logging.debug(f"Processing chunk of size {len(chunk)} bytes")
+            self.assembler.add_chunk(chunk)
+        self.logger.debug(f"Progress: {self.assembler.get_size()} bytes")
+        if self.assembler.file_completed():
+            self.assembler.close()
+            self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
+            self.stop()
+
 

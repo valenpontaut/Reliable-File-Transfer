@@ -70,9 +70,10 @@ class FileTransferClient:
             if not self._connect(filename, Operation.UPLOAD):
                 return False
             
-            #### hay que ver el tema del handshake
             
-            self._start_go_back_n_transfer(src_path, window_size=self.wnd)  
+            self._start_go_back_n_transfer(src_path, window_size=self.wnd)
+
+            self._receive_acks()
 
             self.logger.info("Upload completed successfully")
             return True
@@ -125,7 +126,8 @@ class FileTransferClient:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
                     self.logger.info(f"Data received")
                     counter_timeout= 0
-                    chunks = processor.process_packet(packet_data)
+                    header, payload = parse_packet(packet_data)
+                    chunks = processor.process_packet(header, payload)
                     for chunk in chunks:
                         logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                         assembler.add_chunk(chunk)
@@ -187,3 +189,27 @@ class FileTransferClient:
             raise ServerError(error_msg.message)
         else:
             raise ValueError(f"Unexpected message type: {header.type}")
+
+    def _receive_acks(self):
+        if not self.gbn_sender:
+            return
+        
+        try:
+            while not self.gbn_sender.state.is_transfer_complete():
+                try:
+                    packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
+                    header, _ = parse_packet(packet_data)
+                    if header.type == MessageType.ACK:
+                        self.gbn_sender.handle_ack(header.ack)
+                    else:
+                        self.logger.warning(f"Unexpected packet type received: {header.type}")
+                        self.gbn_sender.stop_transfer()
+                        break
+                except socket.timeout:
+                    continue
+        except Exception as e:
+            self.logger.error(f"Error receiving ACKs: {e}")
+        finally:
+            if self.gbn_sender:
+                self.gbn_sender.stop_transfer()
+                self.gbn_sender = None
