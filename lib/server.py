@@ -31,7 +31,7 @@ class FileTransferServer:
             self.logger.info("Server ready to accept connections")
             self.logger.info("Type 'q' and press Enter to quit gracefully")
       
-            input_thread = threading.Thread(target=self._handle_user_input, daemon=True)
+            input_thread = threading.Thread(target=self._handle_user_input)
             input_thread.start()
             self.clients = {}    # key: client_address, value: clientThread, queue
 
@@ -43,11 +43,11 @@ class FileTransferServer:
                     if client_address not in self.clients:
                         self.logger.info(f"New client connected: {client_address}")
                         q = queue.Queue()
-                        client = clientThread.ClientThread(client_address, self.socket, self.storage_dir, q)
+                        new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        client = clientThread.ClientThread(client_address, new_sock, self.storage_dir, q)
                         client.start()
                         self.clients[client_address] = (client, q)
-                    _, q = self.clients[client_address]
-                    q.put(data)
+                        q.put(data)
 
                     self.reap_dead_clients()
                     """ 

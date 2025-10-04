@@ -12,7 +12,7 @@ sudo apt-get install mininet xterm
 Ejecutar el script de topología:
 
 ```bash
-sudo python3 topology
+sudo python3 topology.py
 ```
 
 **Parámetros opcionales:**
@@ -25,13 +25,13 @@ sudo python3 topology
 
 ```bash
 # Topología con 3 clientes (default)
-sudo python3 topology
+sudo python3 topology.py
 
 # Topología con 5 clientes
-sudo python3 topology --clients 5
+sudo python3 topology.py --clients 5
 
 # Topología con info de red al iniciar
-sudo python3 topology --info
+sudo python3 topology.py --info
 ```
 
 ### 🖧 Topología generada

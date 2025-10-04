@@ -1,3 +1,4 @@
+import socket
 import threading
 import queue
 import os
@@ -20,6 +21,7 @@ class ClientThread(threading.Thread):
         super().__init__()
         self.client_addr = client_addr
         self.sock = sock
+        self.sock.settimeout(TIMEOUT_DURATION)
         self.running = True
         self.protocol_type = None
         self.logger = logging.getLogger(f"{__name__}.{client_addr[0]}:{client_addr[1]}")
@@ -38,18 +40,21 @@ class ClientThread(threading.Thread):
 
     def run(self):
         timeout_count = 0
-        while self.running and timeout_count < MAX_TIMEOUTS:
+        #while self.running and timeout_count < MAX_TIMEOUTS:
+
+        message = self.message_queue.get(timeout=TIMEOUT_DURATION)
+        while self.running:
             try:
-                message = self.message_queue.get(timeout=TIMEOUT_DURATION)
-                timeout_count = 0 
                 self.logger.info(f"[{self.client_addr}] Message received: {message}")
                 self._handle_msg(message)
+                timeout_count = 0  # Reset timeout count on successful message
+                message, _ = self.sock.recvfrom(PACKET_RECEIVE_SIZE)
             except queue.Empty:
                 timeout_count += 1
-                continue
+            except socket.timeout:
+                timeout_count += 1
             except Exception as e:   
                 self.logger.error(f"[{self.client_addr}] Exception: {e}", exc_info=True)
-                continue
 
     def _start_go_back_n_transfer(self, file_path, window_size):
         """Starts the transfer using Go-Back-N"""

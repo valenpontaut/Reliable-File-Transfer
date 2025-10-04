@@ -16,7 +16,7 @@ class CustomTopo(Topo):
     def build(self, n_clients=3):
         s1 = self.addSwitch('s1', cls=OVSBridge)
         hs = self.addHost('hs', ip='10.0.0.254/24')
-        self.addLink(hs, s1)
+        self.addLink(hs, s1, loss=20)
 
         for i in range(1, n_clients + 1):
             hi = self.addHost(f'h{i}', ip=f'10.0.0.{i}/24')
@@ -60,7 +60,7 @@ if __name__ == '__main__':
     net.start()
 
     hs = net.get('hs')
-    hs.cmd('tc qdisc replace dev hs-eth0 root netem loss 10%')
+    #hs.cmd('tc qdisc replace dev hs-eth0 root netem loss 10%')
 
     if args.info:
         show_network_info(net)

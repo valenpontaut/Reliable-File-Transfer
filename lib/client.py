@@ -10,9 +10,10 @@ from lib.packet_processor import PacketProcessor
 
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
-TIMEOUT = 1
-WIND_GBN_OFFER = 50
-WIND_SW_OFFER = 1 
+TIMEOUT = 10
+WIND_GBN_OFFER = 5
+WIND_SW_OFFER = 1
+MAX_RETRIES_START = 10
 
 class ServerError(Exception):
     pass
@@ -30,22 +31,24 @@ class FileTransferClient:
         self.chunk = CHUNK_OFFER_SIZE 
 
     def _connect(self, filename, operation):
-        for _ in range(5):
+        for _ in range(MAX_RETRIES_START):
             try:
                 self._start_connection(filename, operation)
-                self._receive_ready()
+                ok = self._receive_ready()
+                if not ok:
+                    continue
                 self.logger.info("Connection established with server")
-                break
+                return True
             except socket.timeout:
                 self.logger.warning("Timeout waiting for server response, retrying...")
             except ServerError as se:
                 self.logger.error(f"Server error during connection: {se.decode()}")
                 return False
-        else:
-            self.logger.error("Failed to receive response from server after multiple attempts")
-            self._close_socket()
-            return False
-        return True
+
+        self.logger.error("Failed to receive response from server after multiple attempts")
+        self._close_socket()
+        return False
+
 
     def upload_file(self, src_path, filename=None):
         """Sube un archivo al servidor"""
@@ -173,18 +176,20 @@ class FileTransferClient:
         self.socket.sendto(packet, (self.serverHost, self.serverPort))
 
     def _receive_ready(self):
-        data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
+        data, address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
         header, payload = parse_packet(data)
         if header.type == MessageType.READY:
             ready_msg = ReadyMessage.unpack(payload)
-            self.chunk = ready_msg.accepted_chunk                
+            self.chunk = ready_msg.accepted_chunk
             self.wnd = ready_msg.accepted_wnd
             self.file_size = ready_msg.file_size
+            self.dest_addr = address
+            self.serverHost, self.serverPort = address
+            return True
         elif header.type == MessageType.ERROR:
             error_msg = ErrorMessage.unpack(payload)
             raise ServerError(error_msg.message)
-        else:
-            raise ValueError(f"Unexpected message type: {header.type}")
+        return False
 
     def _receive_acks(self):
         if not self.gbn_sender:
