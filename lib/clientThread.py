@@ -33,13 +33,15 @@ class ClientThread(threading.Thread):
         self.storage_dir = storage_dir
         self.message_queue = q
         self.logger = logging.getLogger(__name__)
-        
+        self.processor = None
+        self.assembler = None
 
     def run(self):
         timeout_count = 0
         while self.running and timeout_count < MAX_TIMEOUTS:
             try:
                 message = self.message_queue.get(timeout=TIMEOUT_DURATION)
+                timeout_count = 0 
                 self.logger.info(f"[{self.client_addr}] Message received: {message}")
                 self._handle_msg(message)
             except queue.Empty:
@@ -73,8 +75,8 @@ class ClientThread(threading.Thread):
     def _handle_ack_msg(self, header):
         """Processes a received ACK"""
         if not self.gbn_sender:
+            self.logger.debug(f"ACK received: {header.ack}")
             return
-            
         self.gbn_sender.handle_ack(header.ack)
 
 
@@ -108,6 +110,7 @@ class ClientThread(threading.Thread):
         self.logger.info(f"[{self.client_addr}] READY packet sent")
     
     def _handle_msg(self, data):
+        self.logger.debug(f"Received data of length {len(data)} bytes")
         header, payload = parse_packet(data)
         if header.type == MessageType.START:
             self.logger.info(f"[{self.client_addr}] START message received")
@@ -115,6 +118,7 @@ class ClientThread(threading.Thread):
         elif header.type == MessageType.DATA:
             self._handle_data_msg(header, payload)
         elif header.type == MessageType.ACK:
+            self.logger.debug(f"[{self.client_addr}] ACK message received")
             self._handle_ack_msg(header)
         elif header.type == MessageType.ERROR:
             self._handle_error_msg(header, payload)

@@ -4,7 +4,7 @@ import logging
 from lib.protocol import create_data_packet
 from lib.file_chunker import FileChunker
 
-TIMEOUT_DURATION = 1.0
+TIMEOUT_DURATION = 0.1
 
 class GoBackNState:
     """Sliding window state for Go-Back-N"""
@@ -22,7 +22,6 @@ class GoBackNState:
         self.work_available = threading.Event()
         self.timer_thread = None
         self.timer_stop_event = threading.Event()
-        self.timeout = False
         self.cancelled = False  # Flag for manual cancellation
         self.duplicate_ack_count = 0 
         self.logger = logging.getLogger(__name__)
@@ -52,7 +51,11 @@ class GoBackNState:
     def send_and_register_packet(self, sock, dest_addr):
         """Sends and registers a sent packet"""
         with self.lock:
+            if not self.can_send():
+                return False
+            self.fill_packet_buffer()
             buffer_index = self.next_seq_num - self.base
+            self.logger.debug(f"Attempting to send packet: seq_num={self.next_seq_num}, base={self.base}")
             if buffer_index >= len(self.packet_buffer):
                 return False
             data = self.packet_buffer[buffer_index]
@@ -68,6 +71,7 @@ class GoBackNState:
 
             if len(self.sent_packets) == 1 and not self.timer_thread:
                 self._start_timer()
+            return self.can_send()
             
     def ack_received(self, ack_num):
         """Processes a received ACK"""
@@ -78,7 +82,8 @@ class GoBackNState:
                 self.sent_packets = self.sent_packets[packets_acked:]
                 self.base = ack_num
                 self.duplicate_ack_count = 0
-                
+                if self.base >= self.next_seq_num:
+                    self.next_seq_num = self.base
                 self._stop_timer()
                 if self.sent_packets:
                     self._start_timer()
@@ -91,21 +96,24 @@ class GoBackNState:
                 return True
             elif ack_num == self.base:
                 self.duplicate_ack_count += 1
+                self.logger.debug(f"Duplicate ACK {ack_num}, count: {self.duplicate_ack_count}")
                 if self.duplicate_ack_count >= 3:
+                    self.logger.warning(f"Fast retransmit triggered for base {self.base}")
+                    self.reset_to_base()
                     self.work_available.set()
+                    return True
         return False
     
     def fill_packet_buffer(self):
-        with self.lock:
-            if not self.has_more_data():
-                return
-            current_size = len(self.packet_buffer)
-            self.logger.debug(f"Filling buffer if needed: current_size={current_size}, window_size={self.window_size}")
-            if current_size < self.window_size:
-                chunks_needed = self.window_size - current_size
-                new_chunk_data = self.file_chunker.get_chunks(chunks_needed)
-                self.packet_buffer.extend(new_chunk_data)
-                self.logger.debug(f"Buffer filled: new_size={len(self.packet_buffer)}")
+        if not self.has_more_data():
+            return
+        current_size = len(self.packet_buffer)
+        self.logger.debug(f"Filling buffer if needed: current_size={current_size}, window_size={self.window_size}")
+        if current_size < self.window_size:
+            chunks_needed = self.window_size - current_size
+            new_chunk_data = self.file_chunker.get_chunks(chunks_needed)
+            self.packet_buffer.extend(new_chunk_data)
+            self.logger.debug(f"Buffer filled: new_size={len(self.packet_buffer)}")
 
     def should_fast_retransmit(self):
         """Check if fast retransmit should be triggered"""
@@ -114,12 +122,10 @@ class GoBackNState:
     
     def reset_to_base(self):
         """Reset state for retransmission - clear timestamps and reset next_seq_num to base"""
-        with self.lock:
-            self.sent_packets.clear()
-            self.next_seq_num = self.base
-            self.duplicate_ack_count = 0
-            self.timeout = False
-            self._stop_timer()
+        self.sent_packets.clear()
+        self.next_seq_num = self.base
+        self.duplicate_ack_count = 0
+        self._stop_timer()
     
     def _start_timer(self):
         """Starts the timeout timer thread"""
@@ -138,7 +144,6 @@ class GoBackNState:
         if self.timer_thread:
             self.timer_stop_event.set() # Signal thread to stop
             self.timer_thread = None
-            self.timeout = False
     
     def _timer_loop(self):
         """Timer thread loop - signals timeouts"""
@@ -149,9 +154,11 @@ class GoBackNState:
                 break
                 
             if timeout_duration <= 0:
-                self.work_available.set()
-                self.timeout = True
-                break
+                with self.lock:
+                    self.reset_to_base()
+                    self.work_available.set()
+                    self.logger.warning(f"Timeout detected, retransmitting from base {self.base}")
+                    break
             
             if self.timer_stop_event.wait(timeout_duration):
                 break 

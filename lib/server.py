@@ -38,7 +38,7 @@ class FileTransferServer:
             while self.running:
                 try:
                     data, client_address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
-                    #self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
+                    self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
                     
                     if client_address not in self.clients:
                         self.logger.info(f"New client connected: {client_address}")
@@ -105,6 +105,7 @@ class FileTransferServer:
         for client_addr, (client, q) in list(self.clients.items()):
             if not client.is_alive():
                 self.logger.info(f"Cleaning up dead client thread for {client_addr}")
+                client.stop()
                 client.join()
                 del self.clients[client_addr]
 

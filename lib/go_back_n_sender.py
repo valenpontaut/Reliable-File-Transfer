@@ -1,7 +1,11 @@
 """
 Go-Back-N Sender Module
 
-This module provides a reusable Go-Back-N sender that can be used by both
+This module provides a reusable Go-Back-N sender that can be used b        while self.state.can_send():
+            if self.state.should_fast_retransmit():
+                break
+            if not self.state.send_and_register_packet(self.sock, self.dest_addr):
+                breakh
 client and server for reliable data transmission over UDP.
 """
 
@@ -51,6 +55,7 @@ class GoBackNSender:
         """
         Handle received ACK
         """
+        self.logger.debug(f"ACK received: {ack_num}")
         if not self.state:
             return False
         
@@ -69,13 +74,6 @@ class GoBackNSender:
                 if self.state.should_stop():
                     break
                 
-                if self.state.timeout:
-                    self.logger.warning(f"Timeout detected, retransmitting from base {self.state.base}")
-                    self.state.reset_to_base()
-                elif self.state.should_fast_retransmit():
-                    self.logger.warning(f"Fast retransmit triggered (3 duplicate ACKs), retransmitting from base {self.state.base}")
-                    self.state.reset_to_base()
-                
                 self._send_available_packets()
                 
                 if self.state.is_transfer_complete():
@@ -83,14 +81,13 @@ class GoBackNSender:
                     break
                 
         except Exception as e:
-            self.logger.error(f"Error in sender_loop: {e}")
+            self.logger.error(f"Error in sender_loop: {e}", exc_info=True)
     
     def _send_available_packets(self):
-        """Send all packets that can be sent in the current window"""
-        self.state.fill_packet_buffer()
+        """Send all packets that can be sent in the current window"""   
+        sent_count = 0
+        while self.state.send_and_register_packet(self.sock, self.dest_addr):
+            sent_count += 1
         
-        while self.state.can_send():
-            if self.state.should_fast_retransmit():
-                break
-            if not self.state.send_and_register_packet(self.sock, self.dest_addr):
-                break
+        if sent_count > 0:
+            self.logger.debug(f"Sent {sent_count} packets in current window")
