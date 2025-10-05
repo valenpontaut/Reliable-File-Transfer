@@ -54,8 +54,7 @@ class ClientThread(threading.Thread):
             try:
                 header, payload = parse_packet(first_message)
                 if header.type != MessageType.START:
-                    self.logger.warning(f"[{self.client_addr}] First packet was not START")
-                    self._send_error(ErrorCode.INVALID_PARAMS, "Expected START message as first packet.")
+                    self.logger.warning(f"[{self.client_addr}] First packet was not START, waiting for START")
                     return
                 self._handle_start_msg(header, payload)
             except Exception as e:
@@ -94,7 +93,7 @@ class ClientThread(threading.Thread):
             self._handle_start_msg(header, payload)
         elif msg_type == MessageType.DATA:
             self._handle_data_msg(header, payload)
-            
+
         elif msg_type == MessageType.ACK:
             self._handle_ack_msg(header)
         elif msg_type == MessageType.END:

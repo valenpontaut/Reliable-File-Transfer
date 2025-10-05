@@ -95,7 +95,7 @@ class GoBackNSender:
             self.logger.debug(f"Sent {sent_count} packets in current window")
 
 
-    def _handle_end(self):
+    def handle_end(self):
         """Send END ACK for END packet received"""   
         packet = create_end_ack_packet(self.protocol_type)
 
