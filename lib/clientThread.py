@@ -7,9 +7,9 @@ import logging
 from lib.file_assembler import FileAssembler
 from lib.packet_processor import PacketProcessor
 from .go_back_n_sender import GoBackNSender
-from .protocol import (Header, MessageType, parse_packet, Protocol, Operation,
+from .protocol import (Header, MessageType, parse_packet, Operation,
                       StartMessage, ErrorCode,
-                      create_ready_packet, create_error_packet, create_data_packet)
+                      create_ready_packet, create_error_packet)
 
 TIMEOUT_DURATION = 1
 CHUNK_SIZE = 1024
@@ -17,6 +17,7 @@ PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
 
 class ClientThread(threading.Thread):
+    """Handles communication with a single client using UDP and a reliable transfer protocol."""
     def __init__(self, client_addr, sock, storage_dir, q):
         super().__init__()
         self.client_addr = client_addr
@@ -39,22 +40,72 @@ class ClientThread(threading.Thread):
         self.assembler = None
 
     def run(self):
+        """Main loop executed in a separate thread for each client"""
         timeout_count = 0
-        #while self.running and timeout_count < MAX_TIMEOUTS:
-
-        message = self.message_queue.get(timeout=TIMEOUT_DURATION)
-        while self.running:
+        
+        try:
+            # Wait for the first message from the server queue (START expected)
             try:
-                self._handle_msg(message)
-                message, _ = self.sock.recvfrom(PACKET_RECEIVE_SIZE)
-                timeout_count = 0  # Reset timeout count on successful message
+                first_message = self.message_queue.get(timeout=TIMEOUT_DURATION)
             except queue.Empty:
-                timeout_count += 1
-            except socket.timeout:
-                timeout_count += 1
-            except Exception as e:   
-                self.logger.error(f"[{self.client_addr}] Exception: {e}", exc_info=True)
+                self.logger.warning(f"[{self.client_addr}] No initial message received")
+                return
+            
+            try:
+                header, payload = parse_packet(first_message)
+                if header.type != MessageType.START:
+                    self.logger.warning(f"[{self.client_addr}] First packet was not START")
+                    self._send_error(ErrorCode.INVALID_PARAMS, "Expected START message as first packet.")
+                    return
+                self._handle_start_msg(header, payload)
+            except Exception as e:
+                self.logger.error(f"[{self.client_addr}] Failed to parse first packet: {e}")
+                self._send_error(ErrorCode.INVALID_PACKET, "Malformed first packet.")
+                return
 
+            while self.running:
+                try:
+                    data, _ = self.sock.recvfrom(PACKET_RECEIVE_SIZE)
+                    self._handle_msg(data)
+                    timeout_count = 0
+                except socket.timeout:
+                    timeout_count += 1
+                    if timeout_count > MAX_TIMEOUTS:
+                      self.logger.warning(f"[{self.client_addr}] Inactive for too long. Closing thread.")
+                      break
+                except Exception as e:   
+                    self.logger.error(f"[{self.client_addr}] Exception: {e}", exc_info=True)
+        finally:
+            self.stop()
+            self.logger.info(f"[{self.client_addr}] Client thread stopped cleanly.")
+
+# -------------------------------- Message Handling -------------------------------- #
+    def _handle_msg(self, data):
+        self.logger.debug(f"Received data of length {len(data)} bytes")
+        try:
+            header, payload = parse_packet(data)
+        except Exception:
+            self.logger.warning(f"[{self.client_addr}] Received malformed packet, ignoring.")
+            return
+        
+        msg_type = header.type
+
+        if msg_type == MessageType.START:
+            self._handle_start_msg(header, payload)
+        elif msg_type == MessageType.DATA:
+            self._handle_data_msg(header, payload)
+            
+        elif msg_type == MessageType.ACK:
+            self._handle_ack_msg(header)
+        elif msg_type == MessageType.END:
+            self._handle_end_msg()
+        elif msg_type == MessageType.END_ACK: 
+            self._handle_end_ack_msg()
+        elif msg_type == MessageType.ERROR:
+            self.logger.error(f"[{self.client_addr}] ERROR message received: {payload.decode()}")
+        else:
+            self.logger.warning(f"[{self.client_addr}] Unexpected message type: {msg_type}")
+            
     def _start_go_back_n_transfer(self, file_path, window_size):
         """Starts the transfer using Go-Back-N"""
         try:
@@ -84,7 +135,6 @@ class ClientThread(threading.Thread):
         self.logger.info(f"[{self.client_addr}] ACK received: {header.ack}")
         self.gbn_sender.handle_ack(header.ack)
 
-
     def _send_error(self, error_code, message):
         """Sends an error message"""
         try:
@@ -94,12 +144,10 @@ class ClientThread(threading.Thread):
         except Exception as e:
             self.logger.error(f"Error sending error message: {e}")
 
-
     def stop(self):
         self.running = False
         if self.gbn_sender:
             self.gbn_sender.stop_transfer()
-
 
     def _send_ready(self, start_msg):
         accepted_chunk = start_msg.chunk_size
@@ -112,49 +160,35 @@ class ClientThread(threading.Thread):
             file_size = self.file_size
         )
         self.sock.sendto(ready_packet, self.client_addr)
-        self.logger.info(f"[{self.client_addr}] READY packet sent")
+        self.logger.debug(f"[{self.client_addr}] READY packet sent to client")
     
-    def _handle_msg(self, data):
-        self.logger.debug(f"Received data of length {len(data)} bytes")
-        header, payload = parse_packet(data)
-        if header.type == MessageType.START:
-            self._handle_start_msg(header, payload)
-        elif header.type == MessageType.DATA:
-            self._handle_data_msg(header, payload)
-        elif header.type == MessageType.ACK:
-            self._handle_ack_msg(header)
-        elif header.type == MessageType.ERROR:
-            self._handle_error_msg(header, payload)
-        elif header.type == MessageType.END:
-            self._handle_end_msg()
-        elif header.type == MessageType.END_ACK: 
-            self._handle_end_ack_msg()
-        else:
-            self.logger.warning(f"[{self.client_addr}] Unknown message type: {header.type}")
-            
-
     def _handle_start_msg(self, header, payload):
+        """Handles the START message initiating an upload or download."""
         start_msg = StartMessage.unpack(payload)
-        self.logger.info(f"[{self.client_addr}] START message received")
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
         self.filename = start_msg.filename.decode()
+        
+        self.logger.debug(f"[{self.client_addr}] START received from client")
+
         if start_msg.operation == Operation.UPLOAD:
             self.file_size = start_msg.file_size
             self.processor = PacketProcessor(self.sock, self.client_addr ,self.protocol_type)
             self.assembler = FileAssembler(self.storage_dir, self.filename, self.file_size)
             self._send_ready(start_msg)
+        
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
+                self._send_error(ErrorCode.FILE_NOT_FOUND, "Requested file not found")
                 raise Exception("File not found")
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
             self._start_go_back_n_transfer(path, start_msg.wnd_size)
+        
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")
-            return
-        
+            return        
 
     def _handle_data_msg(self, header: Header, payload): 
         self.logger.info(f"[{self.client_addr}] Data received {header.seq}")

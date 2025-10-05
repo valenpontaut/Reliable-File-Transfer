@@ -42,7 +42,7 @@ class FileTransferClient:
             except socket.timeout:
                 self.logger.warning("Timeout waiting for server response, retrying...")
             except ServerError as se:
-                self.logger.error(f"Server error during connection: {se.decode()}")
+                self.logger.error(f"Server error during connection: {se}")
                 return False
             except Exception as e:
                 self.logger.error(f"Unexpected error during connection: {e}")
@@ -201,6 +201,7 @@ class FileTransferClient:
             operation = operation
         )
         self.socket.sendto(packet, (self.serverHost, self.serverPort))
+        self.logger.debug(f"START packet sent to {self.serverHost}:{self.serverPort}")
 
     def _receive_ready(self):
         data, address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
@@ -212,10 +213,14 @@ class FileTransferClient:
             self.file_size = ready_msg.file_size
             self.dest_addr = address
             self.serverHost, self.serverPort = address
+            self.logger.debug(f"READY packet received: chunk={self.chunk}, wnd={self.wnd}, file_size={self.file_size}")
             return True
         elif header.type == MessageType.ERROR:
             error_msg = ErrorMessage.unpack(payload)
+            self.logger.debug(f"ERROR packet received: {error_msg.message}")
             raise ServerError(error_msg.message)
+        else:
+            self.logger.warning(f"Expected READY or ERROR packet, got {header.type}")
         return False
 
     def _receive_packets(self):
