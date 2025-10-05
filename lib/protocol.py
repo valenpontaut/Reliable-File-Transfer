@@ -30,6 +30,7 @@ class ErrorCode(IntEnum):
     INVALID_PARAMS = 1
     FILE_NOT_FOUND = 2
     UNSUPPORTED_PROT = 3
+    INVALID_PACKET = 4
 
 # Header format: type(1B) | proto(1B) | seq(4B) | ack(4B) | length(2B)
 HEADER_FORMAT = '!BBIIH'
