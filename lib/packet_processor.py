@@ -15,12 +15,12 @@ class PacketProcessor:
     Supports both Go-Back-N and Stop-and-Wait protocols
     """
     
-    def __init__(self, socket_conn, dest_addr, protocol_type):
+    def __init__(self, socket_conn, dest_addr, protocol_type, log = False):
         self.dest_addr = dest_addr
         self.socket = socket_conn
         self.protocol_type = protocol_type
         self.logger = logging.getLogger(f"{__name__}.{protocol_type}")
-        
+        self.log = log
         self.expected_seq_num = 0
         self.received_buffer = {}  # seq_num -> data (for out-of-order packets)
         
@@ -33,10 +33,11 @@ class PacketProcessor:
             if header.type != MessageType.DATA:
                 self.logger.debug(f"Ignoring packet: type={header.type}")
                 return []
-            
             seq_num = header.seq
             self.logger.debug(f"Processing DATA packet seq={seq_num}, expected={self.expected_seq_num}")
-            
+            if self.log: 
+                self.logger.info(f"Data received seq={seq_num}")
+
             if seq_num == self.expected_seq_num:
                 return self._handle_in_order_packet(payload)
             

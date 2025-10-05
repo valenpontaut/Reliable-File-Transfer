@@ -45,10 +45,9 @@ class ClientThread(threading.Thread):
         message = self.message_queue.get(timeout=TIMEOUT_DURATION)
         while self.running:
             try:
-                self.logger.info(f"[{self.client_addr}] Message received: {message}")
                 self._handle_msg(message)
-                timeout_count = 0  # Reset timeout count on successful message
                 message, _ = self.sock.recvfrom(PACKET_RECEIVE_SIZE)
+                timeout_count = 0  # Reset timeout count on successful message
             except queue.Empty:
                 timeout_count += 1
             except socket.timeout:
@@ -80,8 +79,9 @@ class ClientThread(threading.Thread):
     def _handle_ack_msg(self, header):
         """Processes a received ACK"""
         if not self.gbn_sender:
-            self.logger.debug(f"ACK received: {header.ack}")
+            self.logger.debug(f"ACK received with gbn_sender off: {header.ack}")
             return
+        self.logger.info(f"[{self.client_addr}] ACK received: {header.ack}")
         self.gbn_sender.handle_ack(header.ack)
 
 
@@ -118,23 +118,24 @@ class ClientThread(threading.Thread):
         self.logger.debug(f"Received data of length {len(data)} bytes")
         header, payload = parse_packet(data)
         if header.type == MessageType.START:
-            self.logger.info(f"[{self.client_addr}] START message received")
             self._handle_start_msg(header, payload)
         elif header.type == MessageType.DATA:
             self._handle_data_msg(header, payload)
         elif header.type == MessageType.ACK:
-            self.logger.debug(f"[{self.client_addr}] ACK message received")
             self._handle_ack_msg(header)
         elif header.type == MessageType.ERROR:
             self._handle_error_msg(header, payload)
         elif header.type == MessageType.END:
-            self._handle_end_msg(header)
+            self._handle_end_msg()
+        elif header.type == MessageType.END_ACK: 
+            self._handle_end_ack_msg()
         else:
             self.logger.warning(f"[{self.client_addr}] Unknown message type: {header.type}")
             
 
     def _handle_start_msg(self, header, payload):
         start_msg = StartMessage.unpack(payload)
+        self.logger.info(f"[{self.client_addr}] START message received")
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
         self.filename = start_msg.filename.decode()
@@ -156,26 +157,36 @@ class ClientThread(threading.Thread):
         
 
     def _handle_data_msg(self, header: Header, payload): 
-        self.logger.info(f"Data received")
-        chunks = self.processor.process_packet(header.pack() + payload)
-        for chunk in chunks:
-            logging.debug(f"Processing chunk of size {len(chunk)} bytes")
-            self.assembler.add_chunk(chunk)
-        self.logger.debug(f"Progress: {self.assembler.get_size()} bytes")
-        if self.assembler.file_completed():
-            self.assembler.close()
-            self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
-            self.stop()
+        self.logger.info(f"[{self.client_addr}] Data received {header.seq}")
+
+        if not self.assembler.file_completed():
+            chunks = self.processor.process_packet(header.pack() + payload)
+            for chunk in chunks:
+                logging.debug(f"Processing chunk of size {len(chunk)} bytes")
+                self.assembler.add_chunk(chunk)
+            self.logger.debug(f"Progress: {self.assembler.get_size()} bytes")
+            if self.assembler.file_completed(): 
+                self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
+                self.assembler.close()
+                self.processor.send_end()
+                self.logger.info(f"[{self.client_addr}] Send END to close ")
+        else: 
+            self.processor.send_end()
+            self.logger.info(f"[{self.client_addr}] Send END to close")
+    
+    def _handle_end_ack_msg(self): 
+        self.logger.info(f"[{self.client_addr}] Received END ACK packet")
+        self.stop()
 
 # es el caso download, el server le envio todos los paquetes, recibe un END como finalización de operación 
 # no nos interesa que el END ACK llegue, mas haber recibido el final de operación 
-    def _handle_end_msg(self, header):
+    def _handle_end_msg(self):
         """Processes a received END"""
+        self.logger.info(f"[{self.client_addr}] Received END packet")
         if not self.gbn_sender:
-            self.logger.debug(f"END received: {self.client_addr}")
             return
-
-        self.gbn_sender._handle_end()
+        self.gbn_sender.handle_end()
+        self.logger.info(f"[{self.client_addr}] Send END ACK to close")
         self.stop()
 
 

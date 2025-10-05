@@ -44,6 +44,10 @@ class FileTransferClient:
             except ServerError as se:
                 self.logger.error(f"Server error during connection: {se.decode()}")
                 return False
+            except Exception as e:
+                self.logger.error(f"Unexpected error during connection: {e}")
+                self._close_socket()
+                return False
 
         self.logger.error("Failed to receive response from server after multiple attempts")
         self._close_socket()
@@ -52,36 +56,47 @@ class FileTransferClient:
 
     def upload_file(self, src_path, filename=None):
         """Sube un archivo al servidor"""
-        path = src_path + '/' + filename
+       # path = src_path + '/' + filename
+        if filename is None:
+            filename = os.path.basename(src_path)
+
+        path = os.path.join(src_path, filename)    
+
         if not os.path.exists(path):
             self.logger.error(f"File not found: {src_path}")
             return False
         
         self.logger.info(f"Starting upload: {src_path} -> {filename}")
 
-        try:
+        if not self._open_file(path):
+            return False
+
+        upload_message = f"UPLOAD:{filename}:{self.file_size}"
+        self.logger.debug(f"Sending upload request: {upload_message}")
+
+        if not self._connect(filename, Operation.UPLOAD):
+            return False
+        if not self._start_go_back_n_transfer(path, window_size=self.wnd): 
+            return False
+        if not self._receive_packets():
+            return False 
+
+        return True
+    
+    def _open_file(self, path): 
+        try: 
             with open(path, 'rb') as f:
                 file_data = f.read()
-            
+                
             self.file_size = len(file_data)
             self.logger.info(f"File size: {self.file_size} bytes")
-            upload_message = f"UPLOAD:{filename}:{self.file_size}"
-            self.logger.debug(f"Sending upload request: {upload_message}")
-            if not self._connect(filename, Operation.UPLOAD):
-                return False
-            
-            
-            self._start_go_back_n_transfer(path, window_size=self.wnd)
-
-            self._receive_acks()
-
-            self.logger.info("Upload completed successfully")
             return True
-            
         except Exception as e:
-            self.logger.error(f"Upload failed: {e}")
-            return False
-    
+            self.logger.error(f"Open file failed: {e}")
+        return False
+
+
+
     def _start_go_back_n_transfer(self, file_path, window_size):
         """Starts the transfer using Go-Back-N"""
         try:
@@ -98,10 +113,11 @@ class FileTransferClient:
             
             self.gbn_sender.start_transfer()
             self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}")
-            
+            return True 
         except Exception as e:
             self.logger.error(f"Error starting transfer: {e}")
             self._send_error(ErrorCode.INVALID_PARAMS, str(e))
+        return False 
 
 
 
@@ -118,21 +134,13 @@ class FileTransferClient:
             
             self.logger.info(f"Expected file size: {self.file_size} bytes")
 
-            processor = PacketProcessor(self.socket, self.dest_addr ,self.protocol)
+            processor = PacketProcessor(self.socket, self.dest_addr ,self.protocol, True)
             assembler = FileAssembler(dst_path, filename, self.file_size)
             counter_timeout= 0
-
-            # transmisor envia ultimo paquete 
-            # receptor recibe, envia ack, completa archivo, envia end 
-            # transmisor recibe ack, loop se cierra, 
-            # transmisor recibe end, manda end ack, se cierra 
-            # transmisor no recibe nada, reenvia ultimo paquete -> receptor manda end 
-            # 
-
+            
             while counter_timeout < MAX_COUNTER_TIMEOUT:         
                 try:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
-                    self.logger.info(f"Data received")
                     counter_timeout= 0
                     if not assembler.file_completed(): 
                         chunks = processor.process_packet(packet_data)
@@ -142,14 +150,18 @@ class FileTransferClient:
                         self.logger.debug(f"Progress: {assembler.get_size()} bytes")
                         if assembler.file_completed(): 
                             processor.send_end()
+                            self.logger.info(f"Send END to close")
                     else: ## caso se termino de completar el archivo
                         if processor.handle_closure(packet_data): 
+                            self.logger.info(f"Received END ACK packet")
                             break 
 
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
                     counter_timeout +=1
-                    
+                    if assembler.file_completed():
+                        processor.send_end()
+                        self.logger.info(f"Send END to close")
             assembler.close()
 
             if assembler.file_completed():
@@ -206,26 +218,61 @@ class FileTransferClient:
             raise ServerError(error_msg.message)
         return False
 
-    def _receive_acks(self):
+    def _receive_packets(self):
         if not self.gbn_sender:
-            return
+            return False 
         
+        end_received = False
         try:
-            while not self.gbn_sender.state.is_transfer_complete():
-                try:
-                    packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
-                    header, _ = parse_packet(packet_data)
-                    if header.type == MessageType.ACK:
-                        self.gbn_sender.handle_ack(header.ack)
-                    else:
-                        self.logger.warning(f"Unexpected packet type received: {header.type}")
-                        self.gbn_sender.stop_transfer()
-                        break
-                except socket.timeout:
+            while not end_received:
+                packet_data = self._recv_packet()
+                if packet_data is None: 
                     continue
+                end_received = self._process_packet(packet_data)
+                if end_received is None: #Paquete inesperado
+                    self.close_gbn_sender()
+                    return False
         except Exception as e:
-            self.logger.error(f"Error receiving ACKs: {e}")
+            self.logger.error(f"Error Uploading: {e}")
         finally:
-            if self.gbn_sender:
-                self.gbn_sender.stop_transfer()
-                self.gbn_sender = None
+            self.close_gbn_sender() 
+            if end_received:
+                return True            
+            return False
+
+    def _recv_packet(self):
+        try:
+            packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
+            return packet_data
+        except socket.timeout:
+            return None
+
+    def _process_packet(self, packet_data):
+        """Procesa un paquete y acciona el GBN sender
+        - True si END 
+        - False si ACK 
+        - None si paquete random
+        """
+        header, _ = parse_packet(packet_data)
+
+        if header.type == MessageType.ACK:
+            self.gbn_sender.handle_ack(header.ack)
+            self.logger.info(f"ACK received: {header.ack}")
+            return False
+        elif header.type == MessageType.END:
+            self.logger.info(f"Received END packet")
+            self.gbn_sender.handle_end()
+            self.logger.info(f"Send END ACK to close")
+
+            return True
+        else:
+            self.logger.warning(f"Unexpected packet type received: {header.type}")
+            return None
+
+    def close_gbn_sender(self): 
+        if self.gbn_sender:
+            self.logger.debug(f"Close sender")
+            self.gbn_sender.stop_transfer()
+            self.gbn_sender = None
+
+ 
