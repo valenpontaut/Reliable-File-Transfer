@@ -10,11 +10,11 @@ from lib.packet_processor import PacketProcessor
 
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
-TIMEOUT = 10
+TIMEOUT = 1
 WIND_GBN_OFFER = 5
 WIND_SW_OFFER = 1
 MAX_RETRIES_START = 10
-
+MAX_COUNTER_TIMEOUT = 5 
 class ServerError(Exception):
     pass
 
@@ -121,16 +121,31 @@ class FileTransferClient:
             processor = PacketProcessor(self.socket, self.dest_addr ,self.protocol)
             assembler = FileAssembler(dst_path, filename, self.file_size)
             counter_timeout= 0
-            while not assembler.file_completed() and counter_timeout < 5:
+
+            # transmisor envia ultimo paquete 
+            # receptor recibe, envia ack, completa archivo, envia end 
+            # transmisor recibe ack, loop se cierra, 
+            # transmisor recibe end, manda end ack, se cierra 
+            # transmisor no recibe nada, reenvia ultimo paquete -> receptor manda end 
+            # 
+
+            while counter_timeout < MAX_COUNTER_TIMEOUT:         
                 try:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
                     self.logger.info(f"Data received")
                     counter_timeout= 0
-                    chunks = processor.process_packet(packet_data)
-                    for chunk in chunks:
-                        logging.debug(f"Processing chunk of size {len(chunk)} bytes")
-                        assembler.add_chunk(chunk)
-                    self.logger.debug(f"Progress: {assembler.get_size()} bytes")
+                    if not assembler.file_completed(): 
+                        chunks = processor.process_packet(packet_data)
+                        for chunk in chunks:
+                            logging.debug(f"Processing chunk of size {len(chunk)} bytes")
+                            assembler.add_chunk(chunk)
+                        self.logger.debug(f"Progress: {assembler.get_size()} bytes")
+                        if assembler.file_completed(): 
+                            processor.send_end()
+                    else: ## caso se termino de completar el archivo
+                        if processor.handle_closure(packet_data): 
+                            break 
+
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
                     counter_timeout +=1

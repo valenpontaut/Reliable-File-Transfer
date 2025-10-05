@@ -11,6 +11,8 @@ client and server for reliable data transmission over UDP.
 
 import threading
 import logging
+
+from lib.protocol import create_end_ack_packet
 from .go_back_n_state import GoBackNState
 from .file_chunker import FileChunker
 
@@ -91,3 +93,12 @@ class GoBackNSender:
         
         if sent_count > 0:
             self.logger.debug(f"Sent {sent_count} packets in current window")
+
+
+    def _handle_end(self):
+        """Send END ACK for END packet received"""   
+        packet = create_end_ack_packet(self.protocol_type)
+
+        self.sock.sendto(packet, self.dest_addr)
+        self.logger.debug(f"Sent END ACK to {self.dest_addr} packets in current window")
+

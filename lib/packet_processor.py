@@ -95,3 +95,32 @@ class PacketProcessor:
             
         except Exception as e:
             self.logger.error(f"Error sending ACK: {e}")
+
+    def send_end(self): 
+        try:
+            header = Header(
+                msg_type=MessageType.END,
+                protocol=self.protocol_type,
+                seq=0,
+                ack=0,
+                length=0
+            )
+            
+            end_packet = header.pack()
+            self.socket.sendto(end_packet, self.dest_addr)
+            self.logger.debug(f"Sent END packet")
+            
+        except Exception as e:
+            self.logger.error(f"Error sending END: {e}")
+
+    def handle_closure(self, packet): 
+        header, _ = parse_packet(packet)
+        if header.type != MessageType.END_ACK:
+            self.logger.debug(f"Ignoring packet after completion of file: type={header.type}")
+            self.send_end()
+            return False
+        else: 
+            self.logger.debug(f"Received END ACK for closure from {self.dest_addr}")
+            return True
+    
+

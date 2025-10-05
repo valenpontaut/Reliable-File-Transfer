@@ -127,6 +127,8 @@ class ClientThread(threading.Thread):
             self._handle_ack_msg(header)
         elif header.type == MessageType.ERROR:
             self._handle_error_msg(header, payload)
+        elif header.type == MessageType.END:
+            self._handle_end_msg(header)
         else:
             self.logger.warning(f"[{self.client_addr}] Unknown message type: {header.type}")
             
@@ -164,3 +166,16 @@ class ClientThread(threading.Thread):
             self.assembler.close()
             self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
             self.stop()
+
+# es el caso download, el server le envio todos los paquetes, recibe un END como finalización de operación 
+# no nos interesa que el END ACK llegue, mas haber recibido el final de operación 
+    def _handle_end_msg(self, header):
+        """Processes a received END"""
+        if not self.gbn_sender:
+            self.logger.debug(f"END received: {self.client_addr}")
+            return
+
+        self.gbn_sender._handle_end()
+        self.stop()
+
+

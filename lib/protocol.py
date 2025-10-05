@@ -12,6 +12,8 @@ class MessageType(IntEnum):
     ERROR = 3
     DATA = 4
     ACK = 5
+    END = 6
+    END_ACK = 7  
 
 # Protocol types
 class Protocol(IntEnum):
@@ -208,6 +210,31 @@ def create_data_packet(protocol, seq_num, data):
     )
     
     return header.pack() + data
+
+def create_end_packet(protocol):
+    """Create an END packet"""
+    header = Header(
+        msg_type=MessageType.END,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=0
+    )
+    
+    return header.pack()
+
+def create_end_ack_packet(protocol):
+    """Create an END ACK packet"""
+    header = Header(
+        msg_type=MessageType.END_ACK,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=0
+    )
+    
+    return header.pack()
+
 
 def parse_packet(data):
     """Parse a complete packet into header and payload"""
