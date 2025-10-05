@@ -6,9 +6,12 @@ from . import clientThread
 import queue
 
 PACKET_RECEIVE_SIZE = 2048
+DEFAULT_HOST = 'localhost'
+DEFAULT_PORT = 8000
+DEFAULT_DIR = './storage'
 
 class FileTransferServer:
-    def __init__(self, host='localhost', port=8080, storage_dir='./storage'):
+    def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, storage_dir=DEFAULT_DIR):
         self.host = host
         self.port = port
         self.storage_dir = storage_dir
@@ -33,7 +36,7 @@ class FileTransferServer:
       
             input_thread = threading.Thread(target=self._handle_user_input)
             input_thread.start()
-            self.clients = {}    # key: client_address, value: clientThread, queue
+            self.clients = {}
 
             while self.running:
                 try:
@@ -43,11 +46,11 @@ class FileTransferServer:
                     if client_address not in self.clients:
                         self.logger.info(f"New client connected: {client_address}")
                         q = queue.Queue()
+                        q.put(data)
                         new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                         client = clientThread.ClientThread(client_address, new_sock, self.storage_dir, q)
                         client.start()
                         self.clients[client_address] = (client, q)
-                        q.put(data)
 
                     self.reap_dead_clients()
                     """ 
@@ -77,17 +80,18 @@ class FileTransferServer:
             self.logger.info("Shutting down server...")
             self.running = False
         
-        for client, q in self.clients.values():
+        for client, _ in self.clients.values():
             client.stop()
             client.join()
+
         if self.socket:
             try:
                 self.socket.close()
                 self.logger.info("Socket closed successfully")
+                self.socket = None
+                self.logger.info("Server shutdown complete")  
             except Exception as e:
                 self.logger.error(f"Error closing socket: {e}")
-        
-        self.logger.info("Server shutdown complete")
 
     def _handle_user_input(self):
         try:
@@ -110,4 +114,4 @@ class FileTransferServer:
                 del self.clients[client_addr]
 
 def create_server(host, port, storage_dir):
-    return FileTransferServer(host=host, port=port, storage_dir=storage_dir)
+    return FileTransferServer(host, port, storage_dir)
