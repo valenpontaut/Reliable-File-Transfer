@@ -19,7 +19,7 @@ def upload_file(host, port, src_path, filename, protocol):
         start = time.time()
         success = create_upload_client(host, port, src_path, filename, protocol)
         end = time.time()
-        print(f"Total time: {end - start:.2f} seconds")
+        logger.info(f"Total time: {end - start:.2f} seconds")
         if success:
             logger.info("Upload completed successfully")
         else:

@@ -151,7 +151,7 @@ class FileTransferClient:
                         if assembler.file_completed(): 
                             processor.send_end()
                             self.logger.info(f"Send END to close")
-                    else: ## caso se termino de completar el archivo
+                    else:
                         if processor.handle_closure(packet_data): 
                             self.logger.info(f"Received END ACK packet")
                             break 
@@ -165,7 +165,6 @@ class FileTransferClient:
             assembler.close()
 
             if assembler.file_completed():
-                self.logger.info("Download completed successfully")
                 return True
             else:
                 self.logger.warning(f"Download incomplete: {assembler.get_size()}/{self.file_size} bytes")

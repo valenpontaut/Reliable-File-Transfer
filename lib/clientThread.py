@@ -58,8 +58,7 @@ class ClientThread(threading.Thread):
                     return
                 self._handle_start_msg(header, payload)
             except Exception as e:
-                self.logger.error(f"[{self.client_addr}] Failed to parse first packet: {e}")
-                self._send_error(ErrorCode.INVALID_PACKET, "Malformed first packet.")
+                self._send_error(ErrorCode.INVALID_PACKET, f"Malformed first packet: {e}.")
                 return
 
             while self.running:
@@ -179,8 +178,7 @@ class ClientThread(threading.Thread):
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
-                self._send_error(ErrorCode.FILE_NOT_FOUND, "Requested file not found")
-                raise Exception("File not found")
+                raise Exception("Requested file not found")
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
             self._start_go_back_n_transfer(path, start_msg.wnd_size)

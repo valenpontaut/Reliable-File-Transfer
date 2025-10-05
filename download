@@ -19,9 +19,9 @@ def download_file(host, port, dst_path, filename, protocol):
         
         success = create_download_client(host, port, dst_path, filename, protocol)
         end = time.time()
+        logger.info(f"Total time: {end - start:.2f} seconds")
         if success:
-            logger.info("")
-            print(f"Total time: {end - start:.2f} seconds")
+            logger.info("Download completed successfully")
         else:
             logger.error("Download failed")
             sys.exit(1)
