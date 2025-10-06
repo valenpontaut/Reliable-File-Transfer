@@ -4,7 +4,7 @@ import logging
 from lib.protocol import create_data_packet
 from lib.file_chunker import FileChunker
 
-TIMEOUT_DURATION = 0.01
+TIMEOUT_DURATION = 0.05
 
 
 class GoBackNState:

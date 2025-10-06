@@ -18,7 +18,7 @@ from lib.packet_processor import PacketProcessor
 
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
-TIMEOUT = 1
+TIMEOUT = 0.05
 WIND_GBN_OFFER = 5
 WIND_SW_OFFER = 1
 MAX_RETRIES_START = 10
@@ -172,7 +172,7 @@ class FileTransferClient:
                         break
                 except socket.timeout:
                     counter_timeout += 1
-                    if counter_timeout | MAX_COUNTER_TIMEOUT:
+                    if counter_timeout == MAX_COUNTER_TIMEOUT:
                         self.logger.warning("Waiting too long for server response")
                         break
                 except Exception as e:

@@ -18,7 +18,7 @@ from .protocol import (
     create_error_packet,
 )
 
-TIMEOUT_DURATION = 1
+TIMEOUT_DURATION = 0.05
 CHUNK_SIZE = 1024
 PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
