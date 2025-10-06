@@ -153,12 +153,12 @@ class FileTransferClient:
                         self.logger.info(f"Received END ACK packet")
                         break 
                     
-                    self._send_end(self, assembler, processor)
+                    self._send_end(assembler, processor)
 
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
                     counter_timeout +=1
-                    self._send_end(self, assembler, processor)
+                    self._send_end(assembler, processor)
             assembler.close()
 
             if assembler.file_completed():
