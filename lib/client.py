@@ -14,7 +14,7 @@ TIMEOUT = 1
 WIND_GBN_OFFER = 5
 WIND_SW_OFFER = 1
 MAX_RETRIES_START = 10
-MAX_COUNTER_TIMEOUT = 5 
+MAX_COUNTER_TIMEOUT = 10 
 class ServerError(Exception):
     pass
 
@@ -142,18 +142,23 @@ class FileTransferClient:
                 try:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
                     counter_timeout= 0
-                    if not assembler.file_completed(): #data 
+                    if not assembler.file_completed():
                         chunks = processor.process_packet(packet_data)
                         for chunk in chunks:
                             logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                             assembler.add_chunk(chunk)
-                        self.logger.debug(f"Progress: {assembler.get_size()} bytes") 
-                    elif processor.handle_closure(packet_data): #recibimos end ack y cierra el try
+                        self.logger.debug(f"Progress: {assembler.get_size()}/{self.file_size} bytes") 
+                    elif processor.handle_closure(packet_data):
                         self.logger.info(f"Received END ACK packet")
                         break 
+                except socket.timeout:
+                    counter_timeout+=1
+                    if counter_timeout | MAX_COUNTER_TIMEOUT:
+                        self.logger.warning(f"Waiting too long for server response")
+                        break
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
-                    counter_timeout+=1
+                    continue
                 finally: 
                     if assembler.file_completed(): 
                         processor.send_end()
