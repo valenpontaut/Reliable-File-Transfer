@@ -1,6 +1,7 @@
 import os
 import logging
 
+
 class FileAssembler:
     """Handles receiving chunks and assembling them into a file"""
 
@@ -11,7 +12,7 @@ class FileAssembler:
             os.makedirs(dst_path, exist_ok=True)
             file_path = os.path.join(dst_path, filename)
 
-        self.file_handle = open(file_path, 'wb')
+        self.file_handle = open(file_path, "wb")
         self.bytes_written = 0
         self.file_size = file_size
         self.logger = logging.getLogger(f"{__name__}.FileAssembler")
@@ -36,6 +37,6 @@ class FileAssembler:
         """Returns the current size of the written file"""
         return self.bytes_written >= self.file_size
 
-    def get_size(self): 
+    def get_size(self):
         """Returns bytes size"""
         return self.bytes_written

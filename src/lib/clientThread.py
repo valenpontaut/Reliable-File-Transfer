@@ -7,17 +7,26 @@ import logging
 from lib.file_assembler import FileAssembler
 from lib.packet_processor import PacketProcessor
 from .go_back_n_sender import GoBackNSender
-from .protocol import (Header, MessageType, parse_packet, Operation,
-                      StartMessage, ErrorCode,
-                      create_ready_packet, create_error_packet)
+from .protocol import (
+    Header,
+    MessageType,
+    parse_packet,
+    Operation,
+    StartMessage,
+    ErrorCode,
+    create_ready_packet,
+    create_error_packet,
+)
 
 TIMEOUT_DURATION = 1
 CHUNK_SIZE = 1024
 PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
 
+
 class ClientThread(threading.Thread):
     """Handles communication with a single client using UDP and a reliable transfer protocol."""
+
     def __init__(self, client_addr, sock, storage_dir, q):
         super().__init__()
         self.client_addr = client_addr
@@ -26,12 +35,12 @@ class ClientThread(threading.Thread):
         self.running = True
         self.protocol_type = None
         self.logger = logging.getLogger(f"{__name__}.{client_addr[0]}:{client_addr[1]}")
-        
+
         self.operation = None
         self.filename = None
         self.file_size = 0
         self.chunk_size = CHUNK_SIZE
-        
+
         self.gbn_sender = None
         self.storage_dir = storage_dir
         self.message_queue = q
@@ -42,7 +51,7 @@ class ClientThread(threading.Thread):
     def run(self):
         """Main loop executed in a separate thread for each client"""
         timeout_count = 0
-        
+
         try:
             # Wait for the first message from the server queue (START expected)
             try:
@@ -50,15 +59,19 @@ class ClientThread(threading.Thread):
             except queue.Empty:
                 self.logger.warning(f"[{self.client_addr}] No initial message received")
                 return
-            
+
             try:
                 header, payload = parse_packet(first_message)
                 if header.type != MessageType.START:
-                    self.logger.warning(f"[{self.client_addr}] First packet was not START, waiting for START")
+                    self.logger.warning(
+                        f"[{self.client_addr}] First packet was not START, waiting for START"
+                    )
                     return
                 self._handle_start_msg(header, payload)
             except Exception as e:
-                self._send_error(ErrorCode.INVALID_PACKET, f"Malformed first packet: {e}.")
+                self._send_error(
+                    ErrorCode.INVALID_PACKET, f"Malformed first packet: {e}."
+                )
                 return
 
             while self.running:
@@ -70,23 +83,29 @@ class ClientThread(threading.Thread):
                     timeout_count += 1
                     self._send_end_when_timeout()
                     if timeout_count > MAX_TIMEOUTS:
-                      self.logger.warning(f"[{self.client_addr}] Inactive for too long. Closing thread.")
-                      break
-                except Exception as e:   
-                    self.logger.error(f"[{self.client_addr}] Exception: {e}", exc_info=True)
+                        self.logger.warning(
+                            f"[{self.client_addr}] Inactive for too long. Closing thread."
+                        )
+                        break
+                except Exception as e:
+                    self.logger.error(
+                        f"[{self.client_addr}] Exception: {e}", exc_info=True
+                    )
         finally:
             self.stop()
             self.logger.info(f"[{self.client_addr}] Client thread stopped cleanly.")
 
-# -------------------------------- Message Handling -------------------------------- #
+    # -------------------------------- Message Handling -------------------------------- #
     def _handle_msg(self, data):
         self.logger.debug(f"Received data of length {len(data)} bytes")
         try:
             header, payload = parse_packet(data)
         except Exception:
-            self.logger.warning(f"[{self.client_addr}] Received malformed packet, ignoring.")
+            self.logger.warning(
+                f"[{self.client_addr}] Received malformed packet, ignoring."
+            )
             return
-        
+
         msg_type = header.type
 
         if msg_type == MessageType.START:
@@ -97,13 +116,17 @@ class ClientThread(threading.Thread):
             self._handle_ack_msg(header)
         elif msg_type == MessageType.END:
             self._handle_end_msg()
-        elif msg_type == MessageType.END_ACK: 
+        elif msg_type == MessageType.END_ACK:
             self._handle_end_ack_msg()
         elif msg_type == MessageType.ERROR:
-            self.logger.error(f"[{self.client_addr}] ERROR message received: {payload.decode()}")
+            self.logger.error(
+                f"[{self.client_addr}] ERROR message received: {payload.decode()}"
+            )
         else:
-            self.logger.warning(f"[{self.client_addr}] Unexpected message type: {msg_type}")
-            
+            self.logger.warning(
+                f"[{self.client_addr}] Unexpected message type: {msg_type}"
+            )
+
     def _start_go_back_n_transfer(self, file_path, window_size):
         """Starts the transfer using Go-Back-N"""
         try:
@@ -115,12 +138,14 @@ class ClientThread(threading.Thread):
                 file_path=file_path,
                 chunk_size=self.chunk_size,
                 window_size=window_size,
-                logger=self.logger
+                logger=self.logger,
             )
-            
+
             self.gbn_sender.start_transfer()
-            self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}, chunk_size={self.chunk_size}")
-            
+            self.logger.info(
+                f"Starting Go-Back-N transfer, window_size={window_size}, chunk_size={self.chunk_size}"
+            )
+
         except Exception as e:
             self.logger.error(f"Error starting transfer: {e}")
             self._send_error(ErrorCode.INVALID_PARAMS, str(e))
@@ -152,29 +177,33 @@ class ClientThread(threading.Thread):
         accepted_wnd = start_msg.wnd_size
 
         ready_packet = create_ready_packet(
-            protocol = self.protocol_type,
-            accepted_chunk = accepted_chunk,
-            accepted_wnd = accepted_wnd,
-            file_size = self.file_size
+            protocol=self.protocol_type,
+            accepted_chunk=accepted_chunk,
+            accepted_wnd=accepted_wnd,
+            file_size=self.file_size,
         )
         self.sock.sendto(ready_packet, self.client_addr)
         self.logger.debug(f"[{self.client_addr}] READY packet sent to client")
-    
+
     def _handle_start_msg(self, header, payload):
         """Handles the START message initiating an upload or download."""
         start_msg = StartMessage.unpack(payload)
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
         self.filename = start_msg.filename.decode()
-        
+
         self.logger.debug(f"[{self.client_addr}] START received from client")
 
         if start_msg.operation == Operation.UPLOAD:
             self.file_size = start_msg.file_size
-            self.processor = PacketProcessor(self.sock, self.client_addr ,self.protocol_type)
-            self.assembler = FileAssembler(self.storage_dir, self.filename, self.file_size)
+            self.processor = PacketProcessor(
+                self.sock, self.client_addr, self.protocol_type
+            )
+            self.assembler = FileAssembler(
+                self.storage_dir, self.filename, self.file_size
+            )
             self._send_ready(start_msg)
-        
+
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
@@ -182,12 +211,12 @@ class ClientThread(threading.Thread):
             self.file_size = os.path.getsize(path)
             self._send_ready(start_msg)
             self._start_go_back_n_transfer(path, start_msg.wnd_size)
-        
+
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")
-            return        
+            return
 
-    def _handle_data_msg(self, header: Header, payload): 
+    def _handle_data_msg(self, header: Header, payload):
         self.logger.info(f"[{self.client_addr}] Data received {header.seq}")
 
         if not self.assembler.file_completed():
@@ -196,26 +225,30 @@ class ClientThread(threading.Thread):
                 logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                 self.assembler.add_chunk(chunk)
             self.logger.debug(f"Progress: {self.assembler.get_size()} bytes")
-        
-        if self.assembler.file_completed(): 
-            self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
+
+        if self.assembler.file_completed():
+            self.logger.info(
+                f"[{self.client_addr}] File {self.filename} received successfully"
+            )
             self.assembler.close()
             self.processor.send_end()
             self.logger.info(f"[{self.client_addr}] Send END to close ")
-    
+
     def _send_end_when_timeout(self):
-        if self.operation == Operation.UPLOAD: 
-             if self.assembler.file_completed():
-                self.logger.warning(f"[{self.client_addr}] Upload closing, sending END to client")
+        if self.operation == Operation.UPLOAD:
+            if self.assembler.file_completed():
+                self.logger.warning(
+                    f"[{self.client_addr}] Upload closing, sending END to client"
+                )
                 self.processor.send_end()
                 self.logger.info(f"[{self.client_addr}] Send END to close ")
 
-    def _handle_end_ack_msg(self): 
+    def _handle_end_ack_msg(self):
         self.logger.info(f"[{self.client_addr}] Received END ACK packet")
         self.stop()
 
-# es el caso download, el server le envio todos los paquetes, recibe un END como finalización de operación 
-# no nos interesa que el END ACK llegue, mas haber recibido el final de operación 
+    # es el caso download, el server le envio todos los paquetes, recibe un END como finalización de operación
+    # no nos interesa que el END ACK llegue, mas haber recibido el final de operación
     def _handle_end_msg(self):
         """Processes a received END"""
         self.logger.info(f"[{self.client_addr}] Received END packet")
@@ -224,5 +257,3 @@ class ClientThread(threading.Thread):
         self.gbn_sender.handle_end()
         self.logger.info(f"[{self.client_addr}] Send END ACK to close")
         self.stop()
-
-
