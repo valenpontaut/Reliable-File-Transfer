@@ -50,6 +50,13 @@ class FileTransferServer:
                     new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                     client = clientThread.ClientThread(client_address, new_sock, self.storage_dir, q)
                     client.start()
+
+                    if client_address in self.clients:
+                        ex_client, _ = self.clients[client_address]
+                        ex_client.stop()
+                        ex_client.join()
+                        del self.clients[client_address]
+                        
                     self.clients[client_address] = (client, q)
 
                     self.reap_dead_clients()
