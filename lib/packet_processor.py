@@ -118,7 +118,6 @@ class PacketProcessor:
         header, _ = parse_packet(packet)
         if header.type != MessageType.END_ACK:
             self.logger.debug(f"Ignoring packet after completion of file: type={header.type}")
-            self.send_end()
             return False
         else: 
             self.logger.debug(f"Received END ACK for closure from {self.dest_addr}")

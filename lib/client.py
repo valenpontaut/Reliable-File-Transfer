@@ -142,23 +142,26 @@ class FileTransferClient:
                 try:
                     packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)   
                     counter_timeout= 0
-                    if not assembler.file_completed(): 
+                    if not assembler.file_completed(): #data 
                         chunks = processor.process_packet(packet_data)
                         for chunk in chunks:
                             logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                             assembler.add_chunk(chunk)
-                        self.logger.debug(f"Progress: {assembler.get_size()} bytes")
-
-                    if processor.handle_closure(packet_data): 
+                        self.logger.debug(f"Progress: {assembler.get_size()} bytes") 
+                    elif processor.handle_closure(packet_data): #recibimos end ack y cierra el try
                         self.logger.info(f"Received END ACK packet")
                         break 
-                    
-                    self._send_end(assembler, processor)
-
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
-                    counter_timeout +=1
-                    self._send_end(assembler, processor)
+                    counter_timeout+=1
+                finally: 
+                    if assembler.file_completed(): 
+                        processor.send_end()
+                        self.logger.info(f"Send END to close")
+
+            if counter_timeout == MAX_COUNTER_TIMEOUT:
+                self.logger.warning(f"Inactive for too long. Closing client thread.")
+
             assembler.close()
 
             if assembler.file_completed():
@@ -171,11 +174,6 @@ class FileTransferClient:
             self.logger.error(f"Download failed: {e}")
             return False
     
-    def _send_end(self, assembler, processor):
-        if assembler.file_completed(): 
-            processor.send_end()
-            self.logger.info(f"Send END to close")
-
     def disconnect(self):
         if self.socket:
             try:
