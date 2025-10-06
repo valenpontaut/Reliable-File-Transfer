@@ -148,20 +148,17 @@ class FileTransferClient:
                             logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                             assembler.add_chunk(chunk)
                         self.logger.debug(f"Progress: {assembler.get_size()} bytes")
-                        if assembler.file_completed(): 
-                            processor.send_end()
-                            self.logger.info(f"Send END to close")
-                    else:
-                        if processor.handle_closure(packet_data): 
-                            self.logger.info(f"Received END ACK packet")
-                            break 
+
+                    if processor.handle_closure(packet_data): 
+                        self.logger.info(f"Received END ACK packet")
+                        break 
+                    
+                    self._send_end(self, assembler, processor)
 
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
                     counter_timeout +=1
-                    if assembler.file_completed():
-                        processor.send_end()
-                        self.logger.info(f"Send END to close")
+                    self._send_end(self, assembler, processor)
             assembler.close()
 
             if assembler.file_completed():
@@ -174,6 +171,11 @@ class FileTransferClient:
             self.logger.error(f"Download failed: {e}")
             return False
     
+    def _send_end(self, assembler, processor):
+        if assembler.file_completed(): 
+            processor.send_end()
+            self.logger.info(f"Send END to close")
+
     def disconnect(self):
         if self.socket:
             try:
@@ -225,33 +227,35 @@ class FileTransferClient:
     def _receive_packets(self):
         if not self.gbn_sender:
             return False 
-        
+        counter_timeout= 0
         end_received = False
         try:
-            while not end_received:
-                packet_data = self._recv_packet()
+            while not end_received or counter_timeout < MAX_COUNTER_TIMEOUT:
+                packet_data = self._recieve_packet()
                 if packet_data is None: 
+                    counter_timeout += 1 
                     continue
-                end_received = self._process_packet(packet_data)
+                end_received = self._parse_packet(packet_data)
+                counter_timeout = 0 
                 if end_received is None: #Paquete inesperado
-                    self.close_gbn_sender()
+                    self._close_gbn_sender()
                     return False
         except Exception as e:
             self.logger.error(f"Error Uploading: {e}")
         finally:
-            self.close_gbn_sender() 
+            self._close_gbn_sender() 
             if end_received:
                 return True            
             return False
 
-    def _recv_packet(self):
+    def _recieve_packet(self):
         try:
             packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
             return packet_data
         except socket.timeout:
             return None
 
-    def _process_packet(self, packet_data):
+    def _parse_packet(self, packet_data):
         """Procesa un paquete y acciona el GBN sender
         - True si END 
         - False si ACK 
@@ -273,7 +277,7 @@ class FileTransferClient:
             self.logger.warning(f"Unexpected packet type received: {header.type}")
             return None
 
-    def close_gbn_sender(self): 
+    def _close_gbn_sender(self): 
         if self.gbn_sender:
             self.logger.debug(f"Close sender")
             self.gbn_sender.stop_transfer()

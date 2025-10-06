@@ -68,6 +68,7 @@ class ClientThread(threading.Thread):
                     timeout_count = 0
                 except socket.timeout:
                     timeout_count += 1
+                    self._send_end_when_timeout()
                     if timeout_count > MAX_TIMEOUTS:
                       self.logger.warning(f"[{self.client_addr}] Inactive for too long. Closing thread.")
                       break
@@ -92,7 +93,6 @@ class ClientThread(threading.Thread):
             self._handle_start_msg(header, payload)
         elif msg_type == MessageType.DATA:
             self._handle_data_msg(header, payload)
-
         elif msg_type == MessageType.ACK:
             self._handle_ack_msg(header)
         elif msg_type == MessageType.END:
@@ -196,15 +196,20 @@ class ClientThread(threading.Thread):
                 logging.debug(f"Processing chunk of size {len(chunk)} bytes")
                 self.assembler.add_chunk(chunk)
             self.logger.debug(f"Progress: {self.assembler.get_size()} bytes")
-            if self.assembler.file_completed(): 
-                self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
-                self.assembler.close()
+        
+        if self.assembler.file_completed(): 
+            self.logger.info(f"[{self.client_addr}] File {self.filename} received successfully")
+            self.assembler.close()
+            self.processor.send_end()
+            self.logger.info(f"[{self.client_addr}] Send END to close ")
+    
+    def _send_end_when_timeout(self):
+        if self.operation == Operation.UPLOAD: 
+             if self.assembler.file_completed():
+                self.logger.warning(f"[{self.client_addr}] Upload closing, sending END to client")
                 self.processor.send_end()
                 self.logger.info(f"[{self.client_addr}] Send END to close ")
-        else: 
-            self.processor.send_end()
-            self.logger.info(f"[{self.client_addr}] Send END to close")
-    
+
     def _handle_end_ack_msg(self): 
         self.logger.info(f"[{self.client_addr}] Received END ACK packet")
         self.stop()
