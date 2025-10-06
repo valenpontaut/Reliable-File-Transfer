@@ -41,23 +41,17 @@ class FileTransferServer:
             while self.running:
                 try:
                     data, client_address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
+
                     self.logger.info(f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}")
                     
-                    if client_address not in self.clients:
-                        self.logger.info(f"New client connected: {client_address}")
-                        q = queue.Queue()
-                        q.put(data)
-                        new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                        client = clientThread.ClientThread(client_address, new_sock, self.storage_dir, q)
-                        client.start()
-                        self.clients[client_address] = (client, q)
+                    self.logger.info(f"New client connected: {client_address}")
+                    q = queue.Queue()
+                    q.put(data)
+                    new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    client = clientThread.ClientThread(client_address, new_sock, self.storage_dir, q)
+                    client.start()
 
                     self.reap_dead_clients()
-                    """ 
-                    response = "ACK: message received"
-                    self.socket.sendto(response.encode('utf-8'), client_address)
-                    self.logger.debug(f"Response '{response}' sent to {client_address}") 
-                    """
                 except socket.timeout:
                     continue
                 except socket.error as e:
