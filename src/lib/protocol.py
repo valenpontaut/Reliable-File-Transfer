@@ -45,11 +45,7 @@ HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 class Header:
     def __init__(self, msg_type, protocol, seq, ack, length):
         self.type = msg_type
-        self.protocol = (
-            Protocol.STOP_AND_WAIT
-            if protocol == "stop-and-wait"
-            else Protocol.GO_BACK_N
-        )
+        self.protocol = protocol
         self.seq = seq
         self.ack = ack
         self.length = length
