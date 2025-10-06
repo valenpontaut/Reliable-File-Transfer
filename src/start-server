@@ -11,7 +11,6 @@ def start_server(host, port, storage_dir):
     
     try:        
         logger.info(f"Starting server on {host}:{port}")
-        logger.info(f"Storage directory: {storage_dir}")
         
         server = create_server(host, port, storage_dir)
         server.start()

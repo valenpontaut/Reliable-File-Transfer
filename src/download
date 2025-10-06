@@ -2,11 +2,14 @@
 
 import sys
 import logging
+import time
+
 from lib.parsing import create_client_parser
 from lib.logging import setup_logging
 from lib.client_download import create_download_client
 
 def download_file(host, port, dst_path, filename, protocol):
+    start = time.time()
     logger = logging.getLogger(__name__)
     
     try:    
@@ -15,8 +18,10 @@ def download_file(host, port, dst_path, filename, protocol):
         logger.info(f"Using protocol: {protocol}")
         
         success = create_download_client(host, port, dst_path, filename, protocol)
+        end = time.time()
+        logger.info(f"Total time: {end - start:.2f} seconds")
         if success:
-            logger.info("")
+            logger.info("Download completed successfully")
         else:
             logger.error("Download failed")
             sys.exit(1)

@@ -2,6 +2,8 @@
 
 import sys
 import logging
+import time
+
 from lib.parsing import create_client_parser
 from lib.logging import setup_logging
 from lib.client_upload import create_upload_client
@@ -13,8 +15,11 @@ def upload_file(host, port, src_path, filename, protocol):
         logger.info(f"Uploading {src_path} to {host}:{port}")
         logger.info(f"Target filename: {filename}")
         logger.info(f"Using protocol: {protocol}")
-        
+
+        start = time.time()
         success = create_upload_client(host, port, src_path, filename, protocol)
+        end = time.time()
+        logger.info(f"Total time: {end - start:.2f} seconds")
         if success:
             logger.info("Upload completed successfully")
         else:
