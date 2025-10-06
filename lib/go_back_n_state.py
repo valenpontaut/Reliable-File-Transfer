@@ -4,7 +4,7 @@ import logging
 from lib.protocol import create_data_packet
 from lib.file_chunker import FileChunker
 
-TIMEOUT_DURATION = 0.1
+TIMEOUT_DURATION = 0.01
 
 class GoBackNState:
     """Sliding window state for Go-Back-N"""
