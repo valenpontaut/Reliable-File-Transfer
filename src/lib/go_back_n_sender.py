@@ -1,14 +1,3 @@
-"""
-Go-Back-N Sender Module
-
-This module provides a reusable Go-Back-N sender that can be used b        while self.state.can_send():
-            if self.state.should_fast_retransmit():
-                break
-            if not self.state.send_and_register_packet(self.sock, self.dest_addr):
-                breakh
-client and server for reliable data transmission over UDP.
-"""
-
 import threading
 import logging
 

@@ -67,7 +67,8 @@ class Header:
 
 
 class StartMessage:
-    """START message payload: op(1B) | name_len(1B) | filename(name_len B) | file_size(8B) | chunk_size(2B) | wnd_size(2B)"""
+    """START message payload: op(1B) | name_len(1B) | filename(name_len B) |
+    file_size(8B) | chunk_size(2B) | wnd_size(2B)"""
 
     def __init__(self, operation, filename, file_size, chunk_size, wnd_size):
         self.operation = operation
@@ -102,9 +103,8 @@ class StartMessage:
 
         if len(data) < 2 + name_len + 8 + 2 + 2:
             raise ValueError("Insufficient data for complete START message")
-
-        filename = data[2 : 2 + name_len]
-        remaining_data = data[2 + name_len :]
+        filename = data[2: 2 + name_len]
+        remaining_data = data[2 + name_len:]
 
         file_size, chunk_size, wnd_size = struct.unpack("!QHH", remaining_data[:12])
 
@@ -161,7 +161,7 @@ class ErrorMessage:
         if len(data) < 3 + msg_len:
             raise ValueError("Insufficient data for complete ERROR message")
 
-        message = data[3 : 3 + msg_len].decode("utf-8")
+        message = data[3: 3 + msg_len].decode("utf-8")
         return ErrorMessage(error_code, message)
 
 
@@ -242,7 +242,7 @@ def create_end_ack_packet(protocol):
 def parse_packet(data):
     """Parse a complete packet into header and payload"""
     header = Header.unpack(data)
-    payload = data[HEADER_SIZE : HEADER_SIZE + header.length]
+    payload = data[HEADER_SIZE: HEADER_SIZE + header.length]
 
     if len(payload) != header.length:
         raise ValueError("Payload length mismatch")

@@ -69,7 +69,8 @@ class GoBackNState:
             data = self.packet_buffer[buffer_index]
             packet = create_data_packet(self.protocol_type, self.next_seq_num, data)
             self.logger.debug(
-                f"Registering sent packet: seq_num={self.next_seq_num}, base={self.base}, bytes: {len(data)} "
+                f"Registering sent packet: seq_num={self.next_seq_num}, "
+                f"base={self.base}, bytes: {len(data)} "
             )
             sock.sendto(packet, dest_addr)
             index = self.next_seq_num - self.base

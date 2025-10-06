@@ -239,7 +239,8 @@ class FileTransferClient:
             self.dest_addr = address
             self.serverHost, self.serverPort = address
             self.logger.debug(
-                f"READY packet received: chunk={self.chunk}, wnd={self.wnd}, file_size={self.file_size}"
+                f"READY packet received: chunk={self.chunk}, wnd={self.wnd}, "
+                f"file_size={self.file_size}"
             )
             return True
         elif header.type == MessageType.ERROR:

@@ -143,7 +143,8 @@ class ClientThread(threading.Thread):
 
             self.gbn_sender.start_transfer()
             self.logger.info(
-                f"Starting Go-Back-N transfer, window_size={window_size}, chunk_size={self.chunk_size}"
+                f"Starting Go-Back-N transfer, window_size={window_size}, "
+                f"chunk_size={self.chunk_size}"
             )
 
         except Exception as e:
@@ -247,7 +248,8 @@ class ClientThread(threading.Thread):
         self.logger.info(f"[{self.client_addr}] Received END ACK packet")
         self.stop()
 
-    # es el caso download, el server le envio todos los paquetes, recibe un END como finalización de operación
+    # es el caso download, el server le envio todos los paquetes, recibe un END como f
+    # inalización de operación
     # no nos interesa que el END ACK llegue, mas haber recibido el final de operación
     def _handle_end_msg(self):
         """Processes a received END"""

@@ -44,7 +44,8 @@ class FileTransferServer:
                     data, client_address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
 
                     self.logger.info(
-                        f"Message received from {client_address}: {data.decode('utf-8', errors='ignore')}"
+                        f"Message received from {client_address}: "
+                        f"{data.decode('utf-8', errors='ignore')}"
                     )
 
                     self.logger.info(f"New client connected: {client_address}")
