@@ -1,8 +1,11 @@
 # TP1 – File Transfer (UDP & RDT)
 
 Materia: Redes (TA048)
+
 Cátedra: Alvarez Hamelin
+
 Fecha de entrega: 07/10/2025
+
 Facultad de Ingeniería – Universidad de Buenos Aires
 
 ## Descripción general
