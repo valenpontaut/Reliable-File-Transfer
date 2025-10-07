@@ -178,6 +178,7 @@ class FileTransferClient:
                         break
                 except socket.timeout:
                     counter_timeout += 1
+                    processor.send_ack()
                     if counter_timeout == MAX_COUNTER_TIMEOUT:
                         self.logger.warning("Waiting too long "
                                             "for server response")

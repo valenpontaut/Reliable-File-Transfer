@@ -51,6 +51,7 @@ class ClientThread(threading.Thread):
         self.logger = logging.getLogger(__name__)
         self.processor = None
         self.assembler = None
+        self.connected = False
 
     def run(self):
         """Main loop executed in a separate thread for each client"""
@@ -90,6 +91,8 @@ class ClientThread(threading.Thread):
                 except socket.timeout:
                     timeout_count += 1
                     self._send_end_when_timeout()
+                    if not self.connected:
+                        self._send_ready()
                     if timeout_count > MAX_TIMEOUTS:
                         self.logger.warning(
                             f"[{self.client_addr}] Inactive for too long. "
@@ -165,6 +168,8 @@ class ClientThread(threading.Thread):
 
     def _handle_ack_msg(self, header):
         """Processes a received ACK"""
+        if header.ack == 0:
+            self._start_go_back_n_transfer(self.path, self.wnd_size)
         if not self.gbn_sender:
             self.logger.debug(f"ACK received with "
                               f"gbn_sender off: {header.ack}")
@@ -190,9 +195,9 @@ class ClientThread(threading.Thread):
         if self.gbn_sender:
             self.gbn_sender.stop_transfer()
 
-    def _send_ready(self, start_msg):
-        accepted_chunk = start_msg.chunk_size
-        accepted_wnd = start_msg.wnd_size
+    def _send_ready(self):
+        accepted_chunk = self.chunk_size
+        accepted_wnd = self.wnd_size
 
         ready_packet = create_ready_packet(
             protocol=self.protocol_type,
@@ -209,6 +214,8 @@ class ClientThread(threading.Thread):
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
         self.filename = start_msg.filename.decode()
+        self.wnd_size = start_msg.wnd_size
+        self.chunk_size = start_msg.chunk_size
 
         self.logger.debug(f"[{self.client_addr}] START received from client")
 
@@ -220,15 +227,16 @@ class ClientThread(threading.Thread):
             self.assembler = FileAssembler(
                 self.storage_dir, self.filename, self.file_size
             )
-            self._send_ready(start_msg)
+            self._send_ready()
 
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
                 raise Exception("Requested file not found")
             self.file_size = os.path.getsize(path)
-            self._send_ready(start_msg)
-            self._start_go_back_n_transfer(path, start_msg.wnd_size)
+            self.path = path
+            self._send_ready()
+            
 
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")
