@@ -72,13 +72,13 @@ class PacketProcessor:
             elif seq_num > self.expected_seq_num:
                 if self.protocol_type == Protocol.GO_BACK_N:
                     self._handle_out_of_order_packet(seq_num, payload)
-                self._send_ack(self.expected_seq_num)
+                self.send_ack()
                 return []
 
             else:
                 self.logger.debug(f"Received duplicate/old "
                                   f"packet seq={seq_num}")
-                self._send_ack(self.expected_seq_num)
+                self.send_ack()
                 return []
 
         except Exception as e:
@@ -96,7 +96,7 @@ class PacketProcessor:
             ready_data.append(buffered_payload)
             self.expected_seq_num += 1
 
-        self._send_ack(self.expected_seq_num)
+        self.send_ack()
 
         self.logger.debug(
             f"Processed {len(ready_data)} packets, "
@@ -112,19 +112,19 @@ class PacketProcessor:
         else:
             self.logger.debug(f"Duplicate out-of-order packet seq={seq_num}")
 
-    def _send_ack(self, ack_num):
+    def send_ack(self):
         try:
             header = Header(
                 msg_type=MessageType.ACK,
                 protocol=self.protocol_type,
                 seq=0,
-                ack=ack_num,
+                ack=self.expected_seq_num,
                 length=0,
             )
 
             ack_packet = header.pack()
             self.socket.sendto(ack_packet, self.dest_addr)
-            self.logger.debug(f"Sent ACK for seq={ack_num}")
+            self.logger.debug(f"Sent ACK for seq={self.expected_seq_num} ")
 
         except Exception as e:
             self.logger.error(f"Error sending ACK: {e}")
