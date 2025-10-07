@@ -56,22 +56,16 @@ class FileTransferServer:
                         f"{data.decode('utf-8', errors='ignore')}"
                     )
 
-                    self.logger.info(f"New client connected: {client_address}")
-                    q = queue.Queue()
-                    q.put(data)
-                    new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                    client = clientThread.ClientThread(
-                        client_address, new_sock, self.storage_dir, q
-                    )
-                    client.start()
-
-                    if client_address in self.clients:
-                        ex_client, _ = self.clients[client_address]
-                        ex_client.stop()
-                        ex_client.join()
-                        del self.clients[client_address]
-
-                    self.clients[client_address] = (client, q)
+                    if client_address not in self.clients:
+                        self.logger.info(f"New client connected: {client_address}")
+                        q = queue.Queue()
+                        q.put(data)
+                        new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        client = clientThread.ClientThread(
+                            client_address, new_sock, self.storage_dir, q
+                        )
+                        client.start()
+                        self.clients[client_address] = (client, q)
 
                     self.reap_dead_clients()
                 except socket.timeout:

@@ -10,11 +10,12 @@ from enum import IntEnum
 class MessageType(IntEnum):
     START = 1
     READY = 2
-    ERROR = 3
-    DATA = 4
-    ACK = 5
-    END = 6
-    END_ACK = 7
+    READY_ACK = 3
+    ERROR = 4
+    DATA = 5
+    ACK = 6
+    END = 7
+    END_ACK = 8
 
 
 # Protocol types
@@ -253,6 +254,19 @@ def create_ack_packet(protocol, ack_num):
         protocol=protocol,
         seq=0,
         ack=ack_num,
+        length=0
+    )
+
+    return header.pack()
+
+
+def create_ready_ack_packet(protocol):
+    """Create a READY ACK packet"""
+    header = Header(
+        msg_type=MessageType.READY_ACK,
+        protocol=protocol,
+        seq=0,
+        ack=0,
         length=0
     )
 

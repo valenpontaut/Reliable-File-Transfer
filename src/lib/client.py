@@ -7,6 +7,7 @@ from lib.protocol import (
     ErrorCode,
     Operation,
     create_start_packet,
+    create_ready_ack_packet,
     ReadyMessage,
     parse_packet,
     MessageType,
@@ -18,7 +19,7 @@ from lib.packet_processor import PacketProcessor
 
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
-TIMEOUT = 0.05
+TIMEOUT = 0.025
 WIND_GBN_OFFER = 5
 WIND_SW_OFFER = 1
 MAX_RETRIES_START = 10
@@ -178,6 +179,7 @@ class FileTransferClient:
                         break
                 except socket.timeout:
                     counter_timeout += 1
+                    processor.send_ack()
                     if counter_timeout == MAX_COUNTER_TIMEOUT:
                         self.logger.warning("Waiting too long "
                                             "for server response")
@@ -253,6 +255,9 @@ class FileTransferClient:
                 f"READY packet received: chunk={self.chunk}, wnd={self.wnd}, "
                 f"file_size={self.file_size}"
             )
+            ready_ack_packet = create_ready_ack_packet(header.protocol)
+            self.socket.sendto(ready_ack_packet, address)
+            self.logger.debug(f"READY_ACK sent to server {address}")
             return True
         elif header.type == MessageType.ERROR:
             error_msg = ErrorMessage.unpack(payload)
@@ -269,16 +274,14 @@ class FileTransferClient:
         counter_timeout = 0
         end_received = False
         try:
-            while not end_received or counter_timeout < MAX_COUNTER_TIMEOUT:
-                packet_data = self._recieve_packet()
+            while not end_received and counter_timeout < MAX_COUNTER_TIMEOUT:
+                packet_data = self._receive_packet()
                 if packet_data is None:
+                    self.logger.warning(f"Timeout waiting for packet, counter_timeout: {counter_timeout}")
                     counter_timeout += 1
                     continue
                 end_received = self._parse_packet(packet_data)
                 counter_timeout = 0
-                if end_received is None:  # Paquete inesperado
-                    self._close_gbn_sender()
-                    return False
         except Exception as e:
             self.logger.error(f"Error Uploading: {e}")
         finally:
@@ -287,7 +290,7 @@ class FileTransferClient:
                 return True
             return False
 
-    def _recieve_packet(self):
+    def _receive_packet(self):
         try:
             packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
             return packet_data
@@ -306,6 +309,12 @@ class FileTransferClient:
             self.gbn_sender.handle_ack(header.ack)
             self.logger.info(f"ACK received: {header.ack}")
             return False
+        elif header.type == MessageType.READY:
+            self.logger.info("Received duplicate READY packet")
+            ready_ack_packet = create_ready_ack_packet(header.protocol)
+            self.socket.sendto(ready_ack_packet, self.dest_addr)
+            self.logger.debug(f"READY_ACK sent to server {self.dest_addr}")
+            return False
         elif header.type == MessageType.END:
             self.logger.info("Received END packet")
             self.gbn_sender.handle_end()
@@ -315,7 +324,7 @@ class FileTransferClient:
         else:
             self.logger.warning(f"Unexpected packet type "
                                 f"received: {header.type}")
-            return None
+            return False
 
     def _close_gbn_sender(self):
         if self.gbn_sender:

@@ -19,7 +19,7 @@ from .protocol import (
     Protocol,
 )
 
-TIMEOUT_DURATION = 0.05
+TIMEOUT_DURATION = 0.025
 CHUNK_SIZE = 1024
 PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
@@ -44,6 +44,7 @@ class ClientThread(threading.Thread):
         self.filename = None
         self.file_size = 0
         self.chunk_size = CHUNK_SIZE
+        self.wnd_size = 5
 
         self.gbn_sender = None
         self.storage_dir = storage_dir
@@ -124,6 +125,8 @@ class ClientThread(threading.Thread):
             self._handle_data_msg(header, payload)
         elif msg_type == MessageType.ACK:
             self._handle_ack_msg(header)
+        elif msg_type == MessageType.READY_ACK:
+            self._handle_ready_ack()
         elif msg_type == MessageType.END:
             self._handle_end_msg()
         elif msg_type == MessageType.END_ACK:
@@ -190,14 +193,11 @@ class ClientThread(threading.Thread):
         if self.gbn_sender:
             self.gbn_sender.stop_transfer()
 
-    def _send_ready(self, start_msg):
-        accepted_chunk = start_msg.chunk_size
-        accepted_wnd = start_msg.wnd_size
-
+    def _send_ready(self):
         ready_packet = create_ready_packet(
             protocol=self.protocol_type,
-            accepted_chunk=accepted_chunk,
-            accepted_wnd=accepted_wnd,
+            accepted_chunk=self.chunk_size,
+            accepted_wnd=self.wnd_size,
             file_size=self.file_size,
         )
         self.sock.sendto(ready_packet, self.client_addr)
@@ -209,6 +209,8 @@ class ClientThread(threading.Thread):
         self.operation = start_msg.operation
         self.protocol_type = header.protocol
         self.filename = start_msg.filename.decode()
+        self.chunk_size = start_msg.chunk_size
+        self.wnd_size = start_msg.wnd_size
 
         self.logger.debug(f"[{self.client_addr}] START received from client")
 
@@ -220,19 +222,67 @@ class ClientThread(threading.Thread):
             self.assembler = FileAssembler(
                 self.storage_dir, self.filename, self.file_size
             )
-            self._send_ready(start_msg)
+            self._await_ready_ack_with_retries()
 
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
             if not os.path.exists(path):
                 raise Exception("Requested file not found")
             self.file_size = os.path.getsize(path)
-            self._send_ready(start_msg)
-            self._start_go_back_n_transfer(path, start_msg.wnd_size)
+            self._await_ready_ack_with_retries()
 
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")
             return
+
+    def _await_ready_ack_with_retries(self):
+        """Sends READY and waits for READY_ACK, retrying up to a limit."""
+        retries = 0
+        max_retries = 10
+        ack_received = False
+
+        ready_packet = create_ready_packet(
+            protocol=self.protocol_type,
+            accepted_chunk=self.chunk_size,
+            accepted_wnd=self.wnd_size,
+            file_size=self.file_size,
+        )
+
+        while retries < max_retries and not ack_received:
+            self.sock.sendto(ready_packet, self.client_addr)
+            self.logger.debug(f"[{self.client_addr}] READY "
+                              f"sent (attempt {retries + 1})")
+
+            try:
+                data, _ = self.sock.recvfrom(PACKET_RECEIVE_SIZE)
+                header, _ = parse_packet(data)
+                if header.type == MessageType.READY_ACK:
+                    self.logger.info(f"[{self.client_addr}] READY_ACK "
+                                     f"received after {retries + 1} attempts")
+                    ack_received = True
+                    break
+            except socket.timeout:
+                retries += 1
+                self.logger.debug(f"[{self.client_addr}] Timeout "
+                                  f"waiting for READY_ACK (retry {retries})")
+
+        if not ack_received:
+            self.logger.error(f"[{self.client_addr}] No READY_ACK after "
+                              f"{max_retries} retries. Aborting download.")
+            self._send_error(ErrorCode.TIMEOUT, "No READY_ACK received.")
+            self.stop()
+        elif self.operation == Operation.DOWNLOAD:
+            path = os.path.join(self.storage_dir, self.filename)
+            self._start_go_back_n_transfer(path, self.wnd_size)
+
+    def _handle_ready_ack(self):
+        self.logger.info(f"[{self.client_addr}] READY ACK "
+                         f"received from client")
+        if self.operation == Operation.DOWNLOAD:
+            path = os.path.join(self.storage_dir, self.filename)
+            self.logger.info(f"[{self.client_addr}] Starting "
+                             f"Go-Back-N transfer after READY_ACK")
+            self._start_go_back_n_transfer(path, self.wnd_size)
 
     def _handle_data_msg(self, header: Header, payload):
         self.logger.info(f"[{self.client_addr}] Data received {header.seq}")
