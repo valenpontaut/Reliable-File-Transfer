@@ -13,7 +13,8 @@ RESET = "\033[0m"
 
 class CustomTopo(Topo):
     def build(self, n_clients=3):
-        """Builds a simple star topology with one switch, one server, and N clients."""
+        """Builds a simple star topology with one switch,"""
+        """one server, and N clients."""
         s1 = self.addSwitch("s1", cls=OVSBridge)
         hs = self.addHost("hs", ip="10.0.0.254/24")
         self.addLink(hs, s1, loss=10)
@@ -24,15 +25,16 @@ class CustomTopo(Topo):
 
 
 def show_network_info(net):
-    """Displays network interface and queue (qdisc) configuration for all nodes."""
+    """Displays network interface and queue (qdisc)"""
+    """configuration for all nodes."""
     print(f"\n{YELLOW}{'#' * 62}{RESET}")
-    print(f"{YELLOW}============= Interface and IP Configuration =============={RESET}")
+    print(f"{YELLOW}======== Interface and IP Configuration ========={RESET}")
     for h in net.hosts:
         print(f"\n[{h.name}] ifconfig:")
         print(h.cmd("ifconfig"))
 
     print(f"\n{YELLOW}{'#' * 62}{RESET}")
-    print(f"{YELLOW}=============== Qdisc (Queue) Configuration ==============={RESET}")
+    print(f"{YELLOW}========== Qdisc (Queue) Configuration =========={RESET}")
     for h in net.hosts:
         for intf in h.intfList():
             print(f"\n[{h.name}] {intf}:")
@@ -45,7 +47,8 @@ def show_network_info(net):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Custom Mininet topology launcher")
+    parser = argparse.ArgumentParser(description="Custom Mininet topology"
+                                     " launcher")
     parser.add_argument(
         "--clients",
         type=int,

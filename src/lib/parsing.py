@@ -12,10 +12,16 @@ def add_common_arguments(parser):
     """Add common arguments to an argument parser"""
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument(
-        "-v", "--verbose", action="store_true", help="increase output verbosity"
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="increase output verbosity"
     )
     verbosity.add_argument(
-        "-q", "--quiet", action="store_true", help="decrease output verbosity"
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="decrease output verbosity"
     )
     parser.add_argument(
         "-H",
@@ -50,7 +56,13 @@ def add_protocol_argument(parser, default="stop-and-wait"):
 
 def add_file_name_path(parser):
     """Add file name to an argument parser"""
-    parser.add_argument("-n", "--name", metavar="", dest="filename", help="file name")
+    parser.add_argument(
+        "-n",
+        "--name",
+        metavar="",
+        dest="filename",
+        help="file name"
+      )
 
 
 def add_source_argument(parser):
@@ -68,7 +80,12 @@ def add_source_argument(parser):
 def add_destination_argument(parser):
     """Add destination path argument to an argument parser"""
     parser.add_argument(
-        "-d", "--dst", metavar="", dest="dst_path", default=".", help="destination path"
+        "-d",
+        "--dst",
+        metavar="",
+        dest="dst_path",
+        default=".",
+        help="destination path"
     )
 
 

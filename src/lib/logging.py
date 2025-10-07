@@ -33,7 +33,8 @@ def setup_logging(verbose=False, quiet=False):
 
     handler = logging.StreamHandler()
     formatter = ColorFormatter(
-        fmt="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+        fmt="%(asctime)s - %(levelname)s - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
     )
     handler.setFormatter(formatter)
 

@@ -53,7 +53,12 @@ class Header:
     def pack(self):
         """Pack header into bytes using big-endian format"""
         return struct.pack(
-            HEADER_FORMAT, self.type, self.protocol, self.seq, self.ack, self.length
+            HEADER_FORMAT,
+            self.type,
+            self.protocol,
+            self.seq,
+            self.ack,
+            self.length
         )
 
     @staticmethod
@@ -106,15 +111,23 @@ class StartMessage:
         filename = data[2: 2 + name_len]
         remaining_data = data[2 + name_len:]
 
-        file_size, chunk_size, wnd_size = struct.unpack("!QHH", remaining_data[:12])
+        file_size, chunk_size, wnd_size = struct.unpack(
+            "!QHH",
+            remaining_data[:12]
+        )
 
         return StartMessage(
-            operation, filename.decode("utf-8"), file_size, chunk_size, wnd_size
+            operation,
+            filename.decode("utf-8"),
+            file_size,
+            chunk_size,
+            wnd_size
         )
 
 
 class ReadyMessage:
-    """READY message payload: accepted_chunk(2B) | accepted_wnd(2B) | file_size(8B)"""
+    """READY message payload:"""
+    """accepted_chunk(2B) | accepted_wnd(2B) | file_size(8B)"""
 
     def __init__(self, accepted_chunk, accepted_wnd, file_size):
         self.accepted_chunk = accepted_chunk
@@ -133,7 +146,10 @@ class ReadyMessage:
         if len(data) < 12:
             raise ValueError("Insufficient data for READY message")
 
-        accepted_chunk, accepted_wnd, file_size = struct.unpack("!HHQ", data[:12])
+        accepted_chunk, accepted_wnd, file_size = struct.unpack(
+            "!HHQ",
+            data[:12],
+        )
         return ReadyMessage(accepted_chunk, accepted_wnd, file_size)
 
 
@@ -142,7 +158,11 @@ class ErrorMessage:
 
     def __init__(self, error_code, message):
         self.error_code = error_code
-        self.message = message.encode("utf-8") if isinstance(message, str) else message
+        self.message = (
+            message.encode("utf-8")
+            if isinstance(message, str)
+            else message
+        )
 
     def pack(self):
         """Pack ERROR payload into bytes"""
@@ -165,13 +185,30 @@ class ErrorMessage:
         return ErrorMessage(error_code, message)
 
 
-def create_start_packet(protocol, filename, file_size, chunk_size, wnd_size, operation):
+def create_start_packet(
+        protocol,
+        filename,
+        file_size,
+        chunk_size,
+        wnd_size,
+        operation
+      ):
     """Create a complete START packet (header + payload)"""
-    start_msg = StartMessage(operation, filename, file_size, chunk_size, wnd_size)
+    start_msg = StartMessage(
+        operation,
+        filename,
+        file_size,
+        chunk_size,
+        wnd_size
+      )
     payload = start_msg.pack()
 
     header = Header(
-        msg_type=MessageType.START, protocol=protocol, seq=0, ack=0, length=len(payload)
+        msg_type=MessageType.START,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=len(payload)
     )
 
     return header.pack() + payload
@@ -183,7 +220,11 @@ def create_ready_packet(protocol, accepted_chunk, accepted_wnd, file_size):
     payload = ready_msg.pack()
 
     header = Header(
-        msg_type=MessageType.READY, protocol=protocol, seq=0, ack=0, length=len(payload)
+        msg_type=MessageType.READY,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=len(payload)
     )
 
     return header.pack() + payload
@@ -195,7 +236,11 @@ def create_error_packet(protocol, error_code, message):
     payload = error_msg.pack()
 
     header = Header(
-        msg_type=MessageType.ERROR, protocol=protocol, seq=0, ack=0, length=len(payload)
+        msg_type=MessageType.ERROR,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=len(payload)
     )
 
     return header.pack() + payload
@@ -204,7 +249,11 @@ def create_error_packet(protocol, error_code, message):
 def create_ack_packet(protocol, ack_num):
     """Create an ACK packet"""
     header = Header(
-        msg_type=MessageType.ACK, protocol=protocol, seq=0, ack=ack_num, length=0
+        msg_type=MessageType.ACK,
+        protocol=protocol,
+        seq=0,
+        ack=ack_num,
+        length=0
     )
 
     return header.pack()
@@ -225,7 +274,13 @@ def create_data_packet(protocol, seq_num, data):
 
 def create_end_packet(protocol):
     """Create an END packet"""
-    header = Header(msg_type=MessageType.END, protocol=protocol, seq=0, ack=0, length=0)
+    header = Header(
+        msg_type=MessageType.END,
+        protocol=protocol,
+        seq=0,
+        ack=0,
+        length=0
+    )
 
     return header.pack()
 

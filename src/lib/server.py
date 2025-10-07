@@ -12,7 +12,12 @@ DEFAULT_DIR = "./storage"
 
 
 class FileTransferServer:
-    def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, storage_dir=DEFAULT_DIR):
+    def __init__(
+        self,
+        host=DEFAULT_HOST,
+        port=DEFAULT_PORT,
+        storage_dir=DEFAULT_DIR,
+    ):
         self.host = host
         self.port = port
         self.storage_dir = storage_dir
@@ -21,7 +26,8 @@ class FileTransferServer:
         self.logger = logging.getLogger(__name__)
 
         os.makedirs(self.storage_dir, exist_ok=True)
-        self.logger.debug(f"Storage directory created/verified: {self.storage_dir}")
+        self.logger.debug(f"Storage directory"
+                          f" created/verified: {self.storage_dir}")
 
     def start(self):
         try:
@@ -41,7 +47,9 @@ class FileTransferServer:
 
             while self.running:
                 try:
-                    data, client_address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
+                    data, client_address = self.socket.recvfrom(
+                        PACKET_RECEIVE_SIZE
+                    )
 
                     self.logger.info(
                         f"Message received from {client_address}: "
@@ -115,7 +123,8 @@ class FileTransferServer:
     def reap_dead_clients(self):
         for client_addr, (client, q) in list(self.clients.items()):
             if not client.is_alive():
-                self.logger.info(f"Cleaning up dead client thread for {client_addr}")
+                self.logger.info(f"Cleaning up dead client"
+                                 f" thread for {client_addr}")
                 client.stop()
                 client.join()
                 del self.clients[client_addr]

@@ -25,7 +25,10 @@ class FileChunker:
             if self.current_position >= self.file_size:
                 break
 
-            bytes_to_read = min(self.chunk_size, self.file_size - self.current_position)
+            bytes_to_read = min(
+                self.chunk_size,
+                self.file_size - self.current_position
+              )
             if bytes_to_read <= 0:
                 break
 

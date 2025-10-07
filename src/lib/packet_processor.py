@@ -36,7 +36,8 @@ class PacketProcessor:
                 return []
             seq_num = header.seq
             self.logger.debug(
-                f"Processing DATA packet seq={seq_num}, expected={self.expected_seq_num}"
+                f"Processing DATA packet seq={seq_num}, "
+                f"expected={self.expected_seq_num}"
             )
             if self.log:
                 self.logger.info(f"Data received seq={seq_num}")
@@ -51,7 +52,8 @@ class PacketProcessor:
                 return []
 
             else:
-                self.logger.debug(f"Received duplicate/old packet seq={seq_num}")
+                self.logger.debug(f"Received duplicate/old "
+                                  f"packet seq={seq_num}")
                 self._send_ack(self.expected_seq_num)
                 return []
 
@@ -73,7 +75,8 @@ class PacketProcessor:
         self._send_ack(self.expected_seq_num)
 
         self.logger.debug(
-            f"Processed {len(ready_data)} packets, new expected_seq={self.expected_seq_num}"
+            f"Processed {len(ready_data)} packets, "
+            f"new expected_seq={self.expected_seq_num}"
         )
         return ready_data
 
@@ -127,5 +130,6 @@ class PacketProcessor:
             )
             return False
         else:
-            self.logger.debug(f"Received END ACK for closure from {self.dest_addr}")
+            self.logger.debug(f"Received END ACK for "
+                              f"closure from {self.dest_addr}")
             return True

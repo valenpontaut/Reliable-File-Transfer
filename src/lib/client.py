@@ -56,7 +56,8 @@ class FileTransferClient:
                 self.logger.info("Connection established with server")
                 return True
             except socket.timeout:
-                self.logger.warning("Timeout waiting for server response, retrying...")
+                self.logger.warning("Timeout waiting for "
+                                    "server response, retrying...")
             except ServerError as se:
                 self.logger.error(f"Server error during connection: {se}")
                 return False
@@ -127,7 +128,11 @@ class FileTransferClient:
             )
 
             self.gbn_sender.start_transfer()
-            self.logger.info(f"Starting Go-Back-N transfer, window_size={window_size}")
+            if (self.protocol == Protocol.GO_BACK_N):
+                self.logger.info(f"Starting Go-Back-N transfer, "
+                                 f"window_size={window_size}")
+            else:
+                self.logger.info("Starting Stop-and-Wait transfer")
             return True
         except Exception as e:
             self.logger.error(f"Error starting transfer: {e}")
@@ -165,7 +170,8 @@ class FileTransferClient:
                             )
                             assembler.add_chunk(chunk)
                         self.logger.debug(
-                            f"Progress: {assembler.get_size()}/{self.file_size} bytes"
+                            f"Progress: "
+                            f"{assembler.get_size()}/{self.file_size} bytes"
                         )
                     elif processor.handle_closure(packet_data):
                         self.logger.info("Received END ACK packet")
@@ -173,7 +179,8 @@ class FileTransferClient:
                 except socket.timeout:
                     counter_timeout += 1
                     if counter_timeout == MAX_COUNTER_TIMEOUT:
-                        self.logger.warning("Waiting too long for server response")
+                        self.logger.warning("Waiting too long "
+                                            "for server response")
                         break
                 except Exception as e:
                     self.logger.error(f"Error: {e}")
@@ -184,7 +191,8 @@ class FileTransferClient:
                         self.logger.info("Send END to close")
 
             if counter_timeout == MAX_COUNTER_TIMEOUT:
-                self.logger.warning("Inactive for too long. Closing client thread.")
+                self.logger.warning("Inactive for too long. "
+                                    "Closing client thread.")
 
             assembler.close()
 
@@ -192,7 +200,8 @@ class FileTransferClient:
                 return True
             else:
                 self.logger.warning(
-                    f"Download incomplete: {assembler.get_size()}/{self.file_size} bytes"
+                    f"Download incomplete: "
+                    f"{assembler.get_size()}/{self.file_size} bytes"
                 )
                 return False
 
@@ -206,7 +215,8 @@ class FileTransferClient:
                 self.socket.close()
                 self.logger.info("Disconnected from server")
             except socket.timeout:
-                self.logger.warning("Timeout waiting for server response, retrying...")
+                self.logger.warning("Timeout waiting for server "
+                                    "response, retrying...")
             except Exception as e:
                 self.logger.error(f"Error during disconnect: {e}")
 
@@ -226,7 +236,8 @@ class FileTransferClient:
             operation=operation,
         )
         self.socket.sendto(packet, (self.serverHost, self.serverPort))
-        self.logger.debug(f"START packet sent to {self.serverHost}:{self.serverPort}")
+        self.logger.debug(f"START packet sent to "
+                          f"{self.serverHost}:{self.serverPort}")
 
     def _receive_ready(self):
         data, address = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
@@ -248,7 +259,8 @@ class FileTransferClient:
             self.logger.debug(f"ERROR packet received: {error_msg.message}")
             raise ServerError(error_msg.message)
         else:
-            self.logger.warning(f"Expected READY or ERROR packet, got {header.type}")
+            self.logger.warning(f"Expected READY or ERROR packet, "
+                                f"got {header.type}")
         return False
 
     def _receive_packets(self):
@@ -301,7 +313,8 @@ class FileTransferClient:
 
             return True
         else:
-            self.logger.warning(f"Unexpected packet type received: {header.type}")
+            self.logger.warning(f"Unexpected packet type "
+                                f"received: {header.type}")
             return None
 
     def _close_gbn_sender(self):

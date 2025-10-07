@@ -42,7 +42,10 @@ class GoBackNSender:
             self.logger.info("Empty file - transfer completed immediately")
             return
 
-        self.sender_thread = threading.Thread(target=self._sender_loop, daemon=True)
+        self.sender_thread = threading.Thread(
+            target=self._sender_loop,
+            daemon=True
+          )
         self.sender_thread.start()
 
     def stop_transfer(self):
@@ -100,4 +103,5 @@ class GoBackNSender:
         packet = create_end_ack_packet(self.protocol_type)
 
         self.sock.sendto(packet, self.dest_addr)
-        self.logger.debug(f"Sent END ACK to {self.dest_addr} packets in current window")
+        self.logger.debug(f"Sent END ACK to {self.dest_addr} "
+                          f"packets in current window")
