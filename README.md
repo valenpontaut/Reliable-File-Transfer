@@ -1,3 +1,23 @@
+# TP1 – File Transfer (UDP & RDT)
+
+Materia: Redes (TA048)
+Cátedra: Alvarez Hamelin
+Fecha de entrega: 07/10/2025
+Facultad de Ingeniería – Universidad de Buenos Aires
+
+## Descripción general
+
+El objetivo de este trabajo práctico es implementar una aplicación de transferencia de archivos sobre una arquitectura cliente–servidor utilizando UDP como protocolo de transporte.
+Debido a que UDP no garantiza confiabilidad extremo a extremo, se desarrollan mecanismos de Reliable Data Transfer (RDT) en la capa de aplicación.
+
+La aplicación implementa dos variantes de protocolo:
+
+- Stop & Wait
+
+- Go-Back-N
+
+Ambas se ejecutan en una topología simulada en *Mininet*, donde se fuerza una pérdida de paquetes del 10% para validar la confiabilidad del protocolo.
+
 ## Requisitos previos
 
 Antes de levantar la topología asegurate de tener instalado Mininet y xterm:
@@ -5,7 +25,7 @@ Antes de levantar la topología asegurate de tener instalado Mininet y xterm:
 sudo apt-get update
 sudo apt-get install mininet xterm
 ```
-*(xterm se utilizará para abrir ventanas separadas por host (ej. h1, h2, hs))*
+*xterm se utilizará para abrir ventanas separadas por host (ej. h1, h2, hs)*
 
 ## Levantar la topología
 
@@ -45,7 +65,7 @@ sudo python3 topology.py --info
 - El enlace hs–s1 tiene un 10% de pérdida de paquetes aplicada en hs-eth0.
 
 <p align="center">
-  <img src="lib/img/topology.png" alt="Topologia" width="300"/>
+  <img src="src/lib/img/topology.png" alt="Topologia" width="300"/>
 </p>
 
 ### Direcciones IP
@@ -56,32 +76,6 @@ sudo python3 topology.py --info
 - ...  
 - `hs` (servidor) → 10.0.0.254  
 
-### Validación de IPs
-
-Para confirmar que cada host tiene su IP:
-
-Desde el CLI de Mininet:
-
-```bash
-mininet> dump
-```
-
-Ejemplo:
-
-```bash
-h1: h1-eth0:10.0.0.1
-h2: h2-eth0:10.0.0.2
-hs: hs-eth0:10.0.0.254
-```
-
-Desde una xterm de un host:
-
-```bash
-ifconfig
-```
-
-*En h1 deberías ver 10.0.0.1, en hs deberías ver 10.0.0.254*
-
 ## Ejecución de servidor y clientes
 
 Una vez levantada la topología y estando en el CLI de Mininet (`mininet>`):
@@ -90,37 +84,80 @@ Una vez levantada la topología y estando en el CLI de Mininet (`mininet>`):
 
 ```bash
 # En la ventana del host servidor (hs):
-hs python3 start-server -H 10.0.0.254 -p 5000
+hs python3 start-server -H 10.0.0.254 -p 5000 -s ./storage -v
 ```
+
+**Parámetros disponibles:**
+
+- ```--H```, ```--host``` → Dirección IP del servicio (ej.: 10.0.0.254)
+
+- ```--p```, ```--port``` → Puerto del servicio (ej.: 5000)
+
+- ```--s```, ```--storage``` → Directorio de almacenamiento en el servidor
+
+- ```--v```, ```--verbose``` → Aumenta verbosidad del log
+
+- ```--q```, ```--quiet``` → Reduce verbosidad del log
+
+- ```--h```, ```--help``` → Muestra la ayuda y sale
 
 Esto deja corriendo el servidor en el puerto 5000, listo para recibir conexiones de los clientes.
 
-### 2. Subir un archivo (upload) desde un cliente
+### 2. Subir un archivo (UPLOAD)
 
 ```bash
-# Desde un cliente cualquiera (ejemplo: h1, IP 10.0.0.1):
-h1 python3 upload -H 10.0.0.254 -p 5000 -s ./archivo.txt -n archivo.txt
+# Desde un cliente (ejemplo: h1, IP 10.0.0.1):
+h1 python3 upload -H 10.0.0.254 -p 5000 -s ./archivo.txt -n archivo.txt -r go-back-n -v
 ```
+**Parámetros disponibles:**
 
-- `-s ./archivo.txt` → ruta del archivo a subir.
+- ```--H```, ```--host``` → Dirección IP del servicio (ej.: 10.0.0.254)
 
-- `-n archivo.txt` → nombre con el que se guardará en el servidor.
+- ```--p```, ```--port``` → Puerto del servicio (ej.: 5000)
 
-### 3. Descargar un archivo (download) desde otro cliente
+- ```--s```, ```--src``` → Directorio del archivo fuente
+
+- ```--n```, ```--name``` → Nombre del archivo
+
+- ```--v```, ```--verbose``` → Aumenta verbosidad del log
+
+- ```--q```, ```--quiet``` → Reduce verbosidad del log
+
+- ```--h```, ```--help``` → Muestra la ayuda y sale
+
+- ```--r```, ```--protocol``` → Protocolo de recuperación de errores (stop-and-wait / go-back-n)
+
+### 3. Descargar un archivo (DOWNLOAD)
 
 ```bash
 # Desde otro cliente (ejemplo: h2, IP 10.0.0.2):
-h2 python3 download -H 10.0.0.254 -p 5000 -n archivo.txt
+h2 python3 download -H 10.0.0.254 -p 5000 -d ./downloads -n archivo.txt -r stop-and-wait -v
 ```
 
-- `-n archivo.txt` → nombre del archivo que ya fue subido al servidor.
+**Parámetros disponibles:**
+
+- ```--H```, ```--host``` → Dirección IP del servicio (ej.: 10.0.0.254)
+
+- ```--p```, ```--port``` → Puerto del servicio (ej.: 5000)
+
+- ```--d```, ```--dst``` → Carpeta destino donde guardar el archivo descargado
+
+- ```--n```, ```--name``` → Nombre del archivo a solicitar
+
+- ```--v```, ```--verbose``` → Aumenta verbosidad del log
+
+- ```--q```, ```--quiet``` → Reduce verbosidad del log
+
+- ```--h```, ```--help``` → Muestra la ayuda y sale
+
+- ```--r```, ```--protocol``` → Protocolo de recuperación de errores (stop-and-wait / go-back-n)
 
 ## Cierre de la topología
 
-Cuando termines salí del CLI de Mininet escribiendo:
+Cuando termines, salí del CLI de Mininet escribiendo:
 
 ```bash
-exit
+mininet> exit
 ```
 
 Limpiá cualquier resto de la simulación con:
