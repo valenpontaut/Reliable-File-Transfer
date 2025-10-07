@@ -10,12 +10,13 @@ local udp_file_transfer_proto = Proto("udp_file_transfer", "UDP File Transfer Pr
 -- Header común (12 bytes)
 local f_msg_type = ProtoField.uint8("udp_ft.msg_type", "Message Type", base.DEC, {
     [1] = "START",
-    [2] = "READY", 
-    [3] = "ERROR",
-    [4] = "DATA",
-    [5] = "ACK",
-    [6] = "END",
-    [7] = "END_ACK"
+    [2] = "READY",
+    [3] = "READY_ACK",
+    [4] = "ERROR",
+    [5] = "DATA",
+    [6] = "ACK",
+    [7] = "END",
+    [8] = "END_ACK"
 })
 
 local f_protocol = ProtoField.uint8("udp_ft.protocol", "Protocol", base.DEC, {
@@ -173,7 +174,7 @@ local function udp_file_transfer_dissector(buffer, pinfo, tree)
     end
     
     -- Verificar tipos de mensaje válidos
-    if msg_type < 1 or msg_type > 7 then
+    if msg_type < 1 or msg_type > 8 then
         return 0
     end
     
@@ -201,24 +202,28 @@ local function udp_file_transfer_dissector(buffer, pinfo, tree)
             parse_start_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
         elseif msg_type == 2 then -- READY
             parse_ready_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
-        elseif msg_type == 3 then -- ERROR
+        elseif msg_type == 3 then -- READY_ACK
+            parse_ready_ack_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
+        elseif msg_type == 4 then -- ERROR
             parse_error_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
-        elseif msg_type == 4 then -- DATA
+        elseif msg_type == 5 then -- DATA
             parse_data_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
-        elseif msg_type == 5 then -- ACK
+        elseif msg_type == 6 then -- ACK
             parse_ack_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
-        elseif msg_type == 6 then -- END
+        elseif msg_type == 7 then -- END
             parse_end_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
-        elseif msg_type == 7 then -- END_ACK
+        elseif msg_type == 8 then -- END_ACK
             parse_end_ack_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
         end
     else
-        -- Mensaje sin payload (típicamente ACK, END, END_ACK)
-        if msg_type == 5 then
-            parse_ack_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
+        -- Mensaje sin payload (típicamente ACK, END, END_ACK, READY_ACK)
+        if msg_type == 3 then
+            parse_ready_ack_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
         elseif msg_type == 6 then
-            parse_end_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
+            parse_ack_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
         elseif msg_type == 7 then
+            parse_end_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
+        elseif msg_type == 8 then
             parse_end_ack_message(nil, nil, subtree, pinfo, protocol, seq_num, ack_num)
         end
     end
@@ -464,6 +469,25 @@ function parse_end_ack_message(payload_buffer, payload_tree, subtree, pinfo, pro
                                       protocol == 0 and "SW" or "GBN"))
 end
 
+function parse_ready_ack_message(payload_buffer, payload_tree, subtree, pinfo, protocol, seq_num, ack_num)
+    -- READY_ACK no tiene payload
+    if payload_tree then
+        payload_tree:add("No payload")
+    end
+    
+    -- Llenar columnas personalizadas
+    subtree:add(ft_type_col, "READY_ACK")
+    subtree:add(ft_protocol_col, protocol == 0 and "SW" or "GBN")
+    subtree:add(ft_seq_col, tostring(seq_num))
+    subtree:add(ft_ack_col, tostring(ack_num))
+    subtree:add(ft_payload_col, "Ready acknowledgment")
+    subtree:add(ft_is_file_transfer_col, "YES")
+    
+    -- Actualizar info del paquete
+    pinfo.cols.info:set(string.format("READY_ACK - Connection parameters confirmed (%s)", 
+                                      protocol == 0 and "SW" or "GBN"))
+end
+
 -- ==============================================
 -- CONFIGURACIÓN DEL DISECTOR
 -- ==============================================
@@ -483,5 +507,5 @@ end
 
 print("Plugin UDP File Transfer Protocol cargado exitosamente!")
 print("Columnas personalizadas: Type, Protocol, Operation, Filename, Size, Seq, Ack, Payload, File Transfer")
-print("Tipos de mensaje soportados: START, READY, ERROR, DATA, ACK, END, END_ACK")
+print("Tipos de mensaje soportados: START, READY, ERROR, DATA, ACK, END, END_ACK, READY_ACK")
 print("Todos los paquetes se muestran bajo: UDP File Transfer Protocol")
