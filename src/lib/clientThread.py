@@ -241,7 +241,6 @@ class ClientThread(threading.Thread):
             self.file_size = os.path.getsize(path)
             self.path = path
             self._send_ready()
-            
 
         else:
             self.logger.error(f"Unknown operation: {start_msg.operation}")

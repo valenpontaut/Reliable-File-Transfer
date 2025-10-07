@@ -31,11 +31,13 @@ class ServerError(Exception):
 
 class FileTransferClient:
     def __init__(
-        self, serverHost="localhost", serverPort=8000, protocol="stop-and-wait"
+        self, server_host="localhost",
+        server_port=8000,
+        protocol="stop-and-wait"
     ):
-        self.dest_addr = (serverHost, serverPort)
-        self.serverHost = serverHost
-        self.serverPort = serverPort
+        self.dest_addr = (server_host, server_port)
+        self.serverHost = server_host
+        self.serverPort = server_port
         self.protocol, self.wnd = (
             (Protocol.GO_BACK_N, WIND_GBN_OFFER)
             if protocol == "go-back-n"
@@ -45,6 +47,7 @@ class FileTransferClient:
         self.socket.settimeout(TIMEOUT)
         self.logger = logging.getLogger(__name__)
         self.chunk = CHUNK_OFFER_SIZE
+        self.received_end_ack = False
 
     def _connect(self, filename, operation):
         for _ in range(MAX_RETRIES_START):
@@ -175,6 +178,7 @@ class FileTransferClient:
                         )
                     elif processor.handle_closure(packet_data):
                         self.logger.info("Received END ACK packet")
+                        self.received_end_ack = True
                         break
                 except socket.timeout:
                     counter_timeout += 1
@@ -187,7 +191,10 @@ class FileTransferClient:
                     self.logger.error(f"Error: {e}")
                     continue
                 finally:
-                    if assembler.file_completed():
+                    if (
+                        assembler.file_completed()
+                        and not self.received_end_ack
+                    ):
                         processor.send_end()
                         self.logger.info("Send END to close")
 
