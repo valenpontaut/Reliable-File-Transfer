@@ -8,6 +8,14 @@ Fecha de entrega: 07/10/2025
 
 Facultad de Ingeniería – Universidad de Buenos Aires
 
+Integrantes:
+
+- Valentina Llanos Pontaut
+- Milton Formiga
+- María Agustina Fontana 
+- Santiago Novaro
+- Franco Daniel Capra
+
 ## Descripción general
 
 El objetivo de este trabajo práctico es implementar una aplicación de transferencia de archivos sobre una arquitectura cliente–servidor utilizando UDP como protocolo de transporte.
