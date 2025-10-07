@@ -57,10 +57,12 @@ class FileTransferServer:
                     )
 
                     if client_address not in self.clients:
-                        self.logger.info(f"New client connected: {client_address}")
+                        self.logger.info(f"New client connected: "
+                                         f"{client_address}")
                         q = queue.Queue()
                         q.put(data)
-                        new_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        new_sock = socket.socket(socket.AF_INET,
+                                                 socket.SOCK_DGRAM)
                         client = clientThread.ClientThread(
                             client_address, new_sock, self.storage_dir, q
                         )
