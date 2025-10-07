@@ -18,7 +18,7 @@ from lib.packet_processor import PacketProcessor
 
 PACKET_RECEIVE_SIZE = 2048
 CHUNK_OFFER_SIZE = 1024
-TIMEOUT = 0.05
+TIMEOUT = 0.025
 WIND_GBN_OFFER = 5
 WIND_SW_OFFER = 1
 MAX_RETRIES_START = 10
@@ -277,7 +277,7 @@ class FileTransferClient:
                     continue
                 end_received = self._parse_packet(packet_data)
                 counter_timeout = 0
-                if end_received is None:  # Paquete inesperado
+                if end_received:  # Paquete inesperado
                     self._close_gbn_sender()
                     return False
         except Exception as e:
@@ -316,7 +316,7 @@ class FileTransferClient:
         else:
             self.logger.warning(f"Unexpected packet type "
                                 f"received: {header.type}")
-            return None
+            return False
 
     def _close_gbn_sender(self):
         if self.gbn_sender:

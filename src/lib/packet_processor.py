@@ -111,7 +111,7 @@ class PacketProcessor:
                 msg_type=MessageType.END,
                 protocol=self.protocol_type,
                 seq=0,
-                ack=0,
+                ack=self.expected_seq_num,
                 length=0,
             )
 

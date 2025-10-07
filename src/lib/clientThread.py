@@ -19,7 +19,7 @@ from .protocol import (
     Protocol,
 )
 
-TIMEOUT_DURATION = 0.05
+TIMEOUT_DURATION = 0.025
 CHUNK_SIZE = 1024
 PACKET_RECEIVE_SIZE = 2048
 MAX_TIMEOUTS = 10
@@ -90,9 +90,9 @@ class ClientThread(threading.Thread):
                     timeout_count = 0
                 except socket.timeout:
                     timeout_count += 1
-                    self._send_end_when_timeout()
                     if not self.connected:
                         self._send_ready()
+                    self._send_end_when_timeout()
                     if timeout_count > MAX_TIMEOUTS:
                         self.logger.warning(
                             f"[{self.client_addr}] Inactive for too long. "
@@ -156,7 +156,7 @@ class ClientThread(threading.Thread):
             )
 
             self.gbn_sender.start_transfer()
-            if (self.protocol_type == Protocol.GO_BACK_N):
+            if self.protocol_type == Protocol.GO_BACK_N:
                 self.logger.info(f"Starting Go-Back-N transfer, "
                                  f"window_size={window_size}")
             else:
@@ -169,6 +169,7 @@ class ClientThread(threading.Thread):
     def _handle_ack_msg(self, header):
         """Processes a received ACK"""
         if header.ack == 0:
+            self.connected = True
             self._start_go_back_n_transfer(self.path, self.wnd_size)
         if not self.gbn_sender:
             self.logger.debug(f"ACK received with "
@@ -196,6 +197,8 @@ class ClientThread(threading.Thread):
             self.gbn_sender.stop_transfer()
 
     def _send_ready(self):
+        if self.connected:
+            return
         accepted_chunk = self.chunk_size
         accepted_wnd = self.wnd_size
 
@@ -205,6 +208,8 @@ class ClientThread(threading.Thread):
             accepted_wnd=accepted_wnd,
             file_size=self.file_size,
         )
+
+        self.logger.debug(f"Is connected?: {self.connected}")
         self.sock.sendto(ready_packet, self.client_addr)
         self.logger.debug(f"[{self.client_addr}] READY packet sent to client")
 
@@ -243,6 +248,8 @@ class ClientThread(threading.Thread):
             return
 
     def _handle_data_msg(self, header: Header, payload):
+        if header.ack == 0:
+            self.connected = True
         self.logger.info(f"[{self.client_addr}] Data received {header.seq}")
 
         if not self.assembler.file_completed():

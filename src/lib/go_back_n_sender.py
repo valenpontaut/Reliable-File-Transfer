@@ -64,7 +64,7 @@ class GoBackNSender:
         """
         self.logger.debug(f"ACK received: {ack_num}")
         if not self.state:
-            return False
+            return
 
         self.state.ack_received(ack_num)
 
