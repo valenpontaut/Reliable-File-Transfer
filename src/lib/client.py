@@ -7,6 +7,7 @@ from lib.protocol import (
     ErrorCode,
     Operation,
     create_start_packet,
+    create_ready_ack_packet,
     ReadyMessage,
     parse_packet,
     MessageType,
@@ -253,6 +254,9 @@ class FileTransferClient:
                 f"READY packet received: chunk={self.chunk}, wnd={self.wnd}, "
                 f"file_size={self.file_size}"
             )
+            ready_ack_packet = create_ready_ack_packet(header.protocol)
+            self.socket.sendto(ready_ack_packet, address)
+            self.logger.debug(f"READY_ACK sent to server {address}")
             return True
         elif header.type == MessageType.ERROR:
             error_msg = ErrorMessage.unpack(payload)
