@@ -222,7 +222,7 @@ class ClientThread(threading.Thread):
             self.assembler = FileAssembler(
                 self.storage_dir, self.filename, self.file_size
             )
-            self._send_ready()
+            self._await_ready_ack_with_retries()
 
         elif start_msg.operation == Operation.DOWNLOAD:
             path = self.storage_dir + "/" + self.filename
@@ -271,7 +271,7 @@ class ClientThread(threading.Thread):
                               f"{max_retries} retries. Aborting download.")
             self._send_error(ErrorCode.TIMEOUT, "No READY_ACK received.")
             self.stop()
-        else:
+        elif self.operation == Operation.DOWNLOAD:
             path = os.path.join(self.storage_dir, self.filename)
             self._start_go_back_n_transfer(path, self.wnd_size)
 

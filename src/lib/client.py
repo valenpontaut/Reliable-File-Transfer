@@ -274,9 +274,10 @@ class FileTransferClient:
         counter_timeout = 0
         end_received = False
         try:
-            while not end_received or counter_timeout < MAX_COUNTER_TIMEOUT:
-                packet_data = self._recieve_packet()
+            while not end_received and counter_timeout < MAX_COUNTER_TIMEOUT:
+                packet_data = self._receive_packet()
                 if packet_data is None:
+                    self.logger.warning(f"Timeout waiting for packet, counter_timeout: {counter_timeout}")
                     counter_timeout += 1
                     continue
                 end_received = self._parse_packet(packet_data)
@@ -292,7 +293,7 @@ class FileTransferClient:
                 return True
             return False
 
-    def _recieve_packet(self):
+    def _receive_packet(self):
         try:
             packet_data, _ = self.socket.recvfrom(PACKET_RECEIVE_SIZE)
             return packet_data
@@ -310,6 +311,12 @@ class FileTransferClient:
         if header.type == MessageType.ACK:
             self.gbn_sender.handle_ack(header.ack)
             self.logger.info(f"ACK received: {header.ack}")
+            return False
+        elif header.type == MessageType.READY:
+            self.logger.info("Received duplicate READY packet")
+            ready_ack_packet = create_ready_ack_packet(header.protocol)
+            self.socket.sendto(ready_ack_packet, self.dest_addr)
+            self.logger.debug(f"READY_ACK sent to server {self.dest_addr}")
             return False
         elif header.type == MessageType.END:
             self.logger.info("Received END packet")

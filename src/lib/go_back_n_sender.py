@@ -51,6 +51,7 @@ class GoBackNSender:
     def stop_transfer(self):
         """Stop the transfer and clean up all resources"""
         if self.state:
+            self.logger.warning("Stopping transfer...")
             self.state.cancel()
 
         self.sender_thread = None  # Signal daemon sender thread to stop
