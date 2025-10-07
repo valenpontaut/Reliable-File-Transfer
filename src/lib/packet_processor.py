@@ -7,7 +7,14 @@ Handles incoming packets, manages ACKs automatically, and returns ordered data
 falta agregar limite de buffer
 """
 import logging
-from .protocol import MessageType, Header, parse_packet, Protocol
+from .protocol import (
+  MessageType,
+  Header,
+  parse_packet,
+  Protocol,
+  ReadyMessage,
+  create_ready_ack_packet
+)
 
 
 class PacketProcessor:
@@ -31,9 +38,26 @@ class PacketProcessor:
         """
         try:
             header, payload = parse_packet(packet)
-            if header.type != MessageType.DATA:
+            if header.type == MessageType.READY:
+                ready_msg = ReadyMessage.unpack(payload)
+                self.chunk = ready_msg.accepted_chunk
+                self.wnd = ready_msg.accepted_wnd
+                self.file_size = ready_msg.file_size
+
+                self.logger.debug(
+                    f"READY retransmission received: chunk={self.chunk}, "
+                    f"wnd={self.wnd}, file_size={self.file_size}"
+                )
+
+                ready_ack_packet = create_ready_ack_packet(header.protocol)
+                self.socket.sendto(ready_ack_packet, self.dest_addr)
+                self.logger.debug(f"READY_ACK re-sent to "
+                                  f"server {self.dest_addr}")
+                return []
+            elif header.type != MessageType.DATA:
                 self.logger.debug(f"Ignoring packet: type={header.type}")
                 return []
+
             seq_num = header.seq
             self.logger.debug(
                 f"Processing DATA packet seq={seq_num}, "
